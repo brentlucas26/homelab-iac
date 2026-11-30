@@ -1,0 +1,29 @@
+---
+- name: Configure homelab infrastructure
+  hosts: all
+
+  pre_tasks:
+    - name: Load encrypted secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../secrets/secrets.sops.yml"
+      no_log: true
+    - name: Load group variables
+      ansible.builtin.include_vars:
+        dir: "{{ playbook_dir }}/../inventory/group_vars"
+        extensions: ["yml", "yaml"]
+  tasks:
+    - name: Verify secret variable availability
+      ansible.builtin.debug:
+        msg: "Proxmox secret token is available: {{ proxmox_token_secret is defined }}"
+    - name: Ensure proxmox_token_secret is non-empty
+      ansible.builtin.assert:
+        that:
+          - proxmox_token_secret is defined
+          - proxmox_token_secret | length > 0
+        fail_msg: "proxmox_token_secret is missing or empty!"
+    - name: Display Proxmox API connection details
+      ansible.builtin.debug:
+        msg:
+          - "Proxmox API Host: {{ proxmox_api_host }}"
+          - "Proxmox API User: {{ proxmox_api_user }}"
+          - "Proxmox API Token ID: {{ proxmox_api_token_id }}"

@@ -1,0 +1,4 @@
+---
+proxmox_api_host: "192.168.1.151"
+proxmox_api_user: "ansible@pve"
+proxmox_api_token_id: "automation"

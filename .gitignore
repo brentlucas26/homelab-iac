@@ -1,0 +1,57 @@
+# ==========================================
+# Secrets & Keys (SOPS / age)
+# ==========================================
+# Ignore any decrypted secrets or plaintext key files
+*.decrypted.*
+*.dec.*
+secrets/*.plain.*
+!secrets/*.sops.yml
+!secrets/*.sops.yaml
+keys.txt
+*.agekey
+
+# ==========================================
+# Terraform
+# ==========================================
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+*.tfplan
+tfplan
+
+# ==========================================
+# Ansible
+# ==========================================
+*.retry
+.ansible/
+
+# ==========================================
+# Python & Environments
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# ==========================================
+# OS & Editor Artifacts
+# ==========================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
