@@ -1,6 +1,8 @@
 ---
 collections:
   - name: community.proxmox
-  - name: community.general
-  - name: ansible.posix
+    version: ">=0.1.0"
   - name: community.sops
+    version: ">=1.6.0"
+  - name: puzzle.opnsense
+    version: ">=0.1.0"
