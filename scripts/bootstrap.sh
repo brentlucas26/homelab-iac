@@ -12,8 +12,8 @@ echo -e "==> System packages installed successfully\n"
 echo "==> Installing SOPS..."
 if ! command -v sops &> /dev/null; then
   ARCH=$(dpkg --print-architecture)
-  SOPS_VERSION=$(curl -fsSL https://github.com | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
-  curl -fsSL -o /tmp/sops "https://github.com{SOPS_VERSION}/sops-${SOPS_VERSION}.linux.${ARCH}"
+  SOPS_VERSION=$(curl -fsSL https://api.github.com/repos/getsops/sops/releases/latest | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
+  curl -fsSL -o /tmp/sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.${ARCH}"
   chmod +x /tmp/sops
   mkdir -p "$HOME/.local/bin"
   mv /tmp/sops "$HOME/.local/bin/sops"
@@ -26,10 +26,10 @@ pipx inject --quiet ansible-core proxmoxer requests
 echo -e "==> ansible-core installed successfully\n"
 
 echo "==> Installing Ansible collections..."
-cd ansible
+cd "$(dirname "$0")/../ansible"
 ansible-galaxy collection install -r requirements.yml > /dev/null
 echo -e "==> Collections installed successfully\n"
 
-echo "==> Running ansible-playbook..."
-ansible-playbook site.yml
-echo -e "==> ansible-playbook completed successfully\n"
+echo "==> Running site.yml playbook..."
+ansible-playbook playbooks/site.yml
+echo -e "==> Playbook completed successfully\n"
