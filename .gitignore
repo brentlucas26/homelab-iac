@@ -3,6 +3,8 @@
 # ==========================================
 # Ignore any decrypted secrets or plaintext key files
 # Deny-by-default for secrets/: block all files unless explicitly *.sops.yml
+*.decrypted.*
+*.dec.*
 secrets/*
 !secrets/.gitkeep
 !secrets/*.sops.yml
