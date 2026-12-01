@@ -31,5 +31,5 @@ ansible-galaxy collection install -r requirements.yml > /dev/null
 echo -e "==> Collections installed successfully\n"
 
 echo "==> Running ansible-playbook..."
-ansible-playbook playbook.yml
+ansible-playbook site.yml
 echo -e "==> ansible-playbook completed successfully\n"
