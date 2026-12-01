@@ -44,7 +44,7 @@ jobs:
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
       - name: Run all pre-commit checks
-        run: pre-commit run --all-files --show-diff-on-failure
+        run: SKIP=gitleaks pre-commit run --all-files --show-diff-on-failure
 
       - name: Run Gitleaks on PR commits
         env:
@@ -52,7 +52,7 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: |
           GITLEAKS_VER="8.24.2"
-          curl -sSfL "https://github.com{GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" | sudo tar -xz -C /usr/local/bin gitleaks
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" | sudo tar -xz -C /usr/local/bin gitleaks
           if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
             gitleaks git --verbose --redact --log-opts="${BASE_SHA}..${HEAD_SHA}"
           else
