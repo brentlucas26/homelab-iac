@@ -2,9 +2,9 @@
 # Secrets & Keys (SOPS / age)
 # ==========================================
 # Ignore any decrypted secrets or plaintext key files
-*.decrypted.*
-*.dec.*
-secrets/*.plain.*
+# Deny-by-default for secrets/: block all files unless explicitly *.sops.yml
+secrets/*
+!secrets/.gitkeep
 !secrets/*.sops.yml
 !secrets/*.sops.yaml
 keys.txt
