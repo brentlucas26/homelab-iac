@@ -1,4 +1,4 @@
-ADR-002: Dedicated Router Hardware (HP t740) vs. Virtualized Router VM
+# ADR-002: Dedicated Router Hardware (HP t740) vs. Virtualized Router VM
 
 * **Status:** Accepted
 * **Date:** 2026-11-30
@@ -31,13 +31,14 @@ We will run OPNsense bare-metal on a dedicated **HP t740 Thin Client** rather th
 | :--- | :--- | :--- | :--- |
 | **OPNsense VM on Proxmox VE** | Saves physical space and power; easy VM snapshots before upgrades. | Taking Proxmox offline kills internet and DNS for the entire house; requires PCIe NIC passthrough or exposing WAN to a virtual bridge; creates a chicken-and-egg recovery loop if Proxmox fails to boot. | Hypervisor maintenance should never cause a household network outage, and WAN traffic should not traverse the hypervisor. |
 | **Consumer All-in-One Router** | Simple setup out of the box. | Lacks proper 802.1Q VLAN tagging, granular inter-VLAN firewall matrices, Unbound split-horizon overrides, and policy-based WireGuard kill-switch routing. | Cannot enforce our 5-VLAN isolation or qBittorrent VPN policy. |
+| **Encrypted config.xml Backup** | Fastest; Importing config.xml on a fresh OPNsense install restores all settings. | Restoring config.xml overwrites the entire router state & usually requires a firewall reload or reboot; Any changes in OPNsense's web UI requires a re-export, re-encrypt, and re-commit of config.xml. | Relying solely on an encrypted config.xml gives up code reviewability, drift prevention, and cross-tool variable sharing. |
 
 ---
 
 ## Consequences
 
 ### Positive
-* **High household availability:** Proxmox maintenance windows can happen anytime without disrupting PCs, TVs, smart devices, or remote Tailscale access.
+* **High household availability:** Proxmox maintenance windows can happen anytime without disrupting PCs, TVs, or smart devices.
 * **Clean security boundary:** Physical separation between the WAN edge firewall (`t740`) and internal compute workloads (`homelab` Proxmox node).
 * **Predictable troubleshooting:** Clear physical port mapping (`igb0` WAN, `igb1` LAN trunk) makes packet captures and physical link checks straightforward.
 
