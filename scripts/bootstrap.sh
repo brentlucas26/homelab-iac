@@ -21,7 +21,7 @@ fi
 echo -e "==> SOPS $(sops --version | awk '{print $2}') ready\n"
 
 echo "==> Installing ansible-core and Proxmox dependencies..."
-pipx install --quiet ansible-core==2.22.0 || true
+pipx install --quiet --force ansible-core==2.22.0
 pipx inject --quiet ansible-core proxmoxer requests
 echo -e "==> ansible-core installed successfully\n"
 
