@@ -29,7 +29,7 @@ homelab-iac/
 ├── secrets/
 │   └── secrets.sops.yml        # Shared age-encrypted secrets (API tokens, passwords, keys)
 ├── ansible/
-│   ├── ansible.cfg             # Inventory path, SOPS vars plugin, and SSH defaults
+│   ├── ansible.cfg             # Inventory path and SSH defaults
 │   ├── requirements.yml        # Required Ansible Galaxy collections
 │   ├── inventory/
 │   │   ├── group_vars/         # Group-level variables
