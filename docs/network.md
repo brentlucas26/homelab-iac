@@ -1,6 +1,6 @@
 # Homelab Network Architecture
 
-This document defines the physical port map, **TP-Link TL-SG108E** 802.1Q VLAN switch plan, inter-VLAN firewall matrix, deterministic VMID-to-IP addressing rules, VPN egress policy, and DNS setup under `bloocus.us`.
+This document defines the physical port map, **TP-Link TL-SG108E** 802.1Q VLAN switch plan, inter-VLAN firewall matrix, build-phase WAN migration, emergency anti-lockout plan, deterministic VMID-to-IP addressing rules, VPN egress policy, DNS architecture (`bloocus.us`), and OPNsense automation via `puzzle.opnsense`.
 
 ---
 
@@ -10,11 +10,11 @@ All internal networks follow the `10.10.<VLAN_ID>.0/24` addressing pattern, wher
 
 | VLAN | Name | Subnet | Gateway | Members | Reaches / Access Policy |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **10** | **MGMT** | `10.10.10.0/24` | `10.10.10.1` | Proxmox host, switch, OPNsense UI, PBS | Reachable **only** from HOME admin PC and Tailscale |
-| **20** | **SERVICES** | `10.10.20.0/24` | `10.10.20.1` | All app guests | Internet; HOME can reach published ports |
-| **30** | **DMZ** | `10.10.30.0/24` | `10.10.30.1` | Game servers | Internet only; inbound game ports forwarded |
-| **40** | **HOME** | `10.10.40.0/24` | `10.10.40.1` | PCs, phones, TVs, Xbox | Internet, SERVICES via reverse proxy |
-| **50** | **IOT** | `10.10.50.0/24` | `10.10.50.1` | Smart devices, guests | Internet only |
+| **10** | **MGMT** | `10.10.10.0/24` | `10.10.10.1` | Proxmox host, switch, OPNsense UI, PBS | Reachable **only** from HOME admin PC, Tailscale *(when Proxmox is up)*, and `igb2` emergency port |
+| **20** | **SERVICES** | `10.10.20.0/24` | `10.10.20.1` | All app guests (including AdGuard Home & Tailscale) | Internet (`!RFC1918`); HOME can reach reverse proxy & published ports |
+| **30** | **DMZ** | `10.10.30.0/24` | `10.10.30.1` | Game servers | Internet only (`!RFC1918`, `This Firewall` blocked); inbound game ports forwarded |
+| **40** | **HOME** | `10.10.40.0/24` | `10.10.40.1` | PCs, phones, TVs, Xbox | Internet (`!RFC1918`), SERVICES via reverse proxy, MGMT (Admin PC only) |
+| **50** | **IOT** | `10.10.50.0/24` | `10.10.50.1` | Smart devices, guests | Internet only (`!RFC1918`, `This Firewall` blocked); AP handles wireless client isolation |
 
 ---
 
@@ -22,17 +22,34 @@ All internal networks follow the `10.10.<VLAN_ID>.0/24` addressing pattern, wher
 
 OPNsense runs bare-metal on an **HP t740 Thin Client** (see [`ADR-002`](adr/002-dedicated-router-hardware.md)) with a multi-port Intel `igb` NIC so no WAN traffic passes through the Proxmox hypervisor.
 
-| Interface | Hardware Port | Role | Mode | VLANs Carried | Connected To |
+| Interface | Hardware Port | Role | Mode | Subnet / VLANs Carried | Connected To |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`igb0`** | NIC Port 0 | **WAN** | Untagged (DHCP / ISP) | None (Untagged WAN) | ISP Modem / ONT |
+| **`igb0`** | NIC Port 0 | **WAN** | Untagged (DHCP) | ISP Public IP *(Build phase: `192.168.1.0/24` behind Spectrum router)* | ISP Modem / ONT |
 | **`igb1`** | NIC Port 1 | **LAN Trunk** | Hybrid Trunk | `10` (MGMT — Untagged/Native), `20` (SERVICES), `30` (DMZ), `40` (HOME), `50` (IOT) | TP-Link TL-SG108E (`Port 1`) |
-| **`igb2` / `igb3`** | NIC Ports 2–3 | Spare / Emergency | Unassigned | — | Reserved for direct emergency MGMT access or LAGG |
+| **`igb2`** | NIC Port 2 | **Emergency / Anti-Lockout** | Untagged Access | `10.10.99.0/24` (`10.10.99.1` gateway + DHCP) | Direct laptop Ethernet cable (only when needed) |
+| **`igb3`** | NIC Port 3 | Spare | Unassigned | — | Reserved |
 
 ---
 
-## 3. Switch Port Plan (TP-Link TL-SG108E — 8-Port Easy Smart)
+## 3. Build-Phase WAN & Cutover Plan
 
-All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. Because the TL-SG108E Easy Smart firmware permanently binds its own web management UI to **VLAN 1** (there is no option to change the switch's management VLAN), `MGMT` (`10.10.10.0/24`) is carried **untagged** between OPNsense `igb1` and TL-SG108E `Port 1` (VLAN `1` on the switch), while `20`–`50` are 802.1Q tagged.
+To avoid household internet downtime while building and verifying OPNsense, deployment happens in two phases:
+
+### Phase A: Double-NAT Staging Behind Spectrum Router
+1. **Physical Wiring:** Connect HP t740 `igb0` (WAN) to a LAN port on the existing Spectrum router (`192.168.1.0/24`). Keep existing household devices on the Spectrum router while configuring the HP t740 and TL-SG108E switch.
+2. **Temporary WAN Setting:** On OPNsense **Interfaces -> [WAN]**, uncheck **Block private networks and loopback addresses** so `igb0` can receive a `192.168.1.x` DHCP lease and pass upstream traffic during testing.
+3. **Validation:** Test DHCP, DNS resolution, inter-VLAN isolation, `igb2` emergency recovery, and Proxmox trunking from a test client on VLAN `40` (`HOME`).
+
+### Phase B: Direct Modem Cutover
+1. **Re-enable WAN Private Block:** In OPNsense **Interfaces -> [WAN]**, re-check **Block private networks and loopback addresses** and **Block bogon networks**.
+2. **Swap Physical Cable:** Power off the Spectrum modem/ONT, disconnect the Spectrum router, connect `igb0` directly to the modem/ONT Ethernet port, and power on the modem so `igb0` pulls the public WAN IP.
+3. **Decommission:** Retire the Spectrum router and move the Wireless AP onto **TL-SG108E Port 5**.
+
+---
+
+## 4. Switch Port Plan (TP-Link TL-SG108E — 8-Port Easy Smart)
+
+All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. Because the TL-SG108E Easy Smart firmware permanently binds its own web management UI to **VLAN 1**, `MGMT` (`10.10.10.0/24`) is carried **untagged** between OPNsense `igb1` and TL-SG108E `Port 1` (VLAN `1` on the switch), while `20`–`50` are 802.1Q tagged.
 
 | Switch Port | Connected Device | Port Mode | PVID (Untagged) | Tagged VLANs | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -40,80 +57,67 @@ All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. B
 | **Port 2** | Proxmox VE Host (`homelab`) | **Trunk** | `1` (`MGMT` Native) | `20`, `30` | Host `vmbr0` management untagged on `MGMT`; bridges guests onto VLANs `20` & `30` |
 | **Port 3** | Proxmox Backup Server (`PBS`) | **Access** | `1` (`MGMT` Native) | None | Isolated to `MGMT` (`10.10.10.0/24`) only |
 | **Port 4** | Admin Workstation / PC | **Access** | `40` | None | Untagged VLAN `40` (HOME); permitted to reach `MGMT` (`10.10.10.0/24`) via firewall |
-| **Port 5** | Wireless Access Point (AP) | **Trunk** | `1` (`MGMT` Native) | `40`, `50` | AP management untagged on `MGMT`; Main SSID → `40`, IoT/Guest SSID → `50` |
+| **Port 5** | Wireless Access Point (AP) | **Trunk** | `1` (`MGMT` Native) | `40`, `50` | AP management untagged on `MGMT`; Main SSID -> `40`, IoT/Guest SSID -> `50` |
 | **Port 6** | Living Room / TV / Xbox | **Access** | `40` | None | Untagged VLAN `40` (HOME) |
 | **Port 7** | Smart Home Hub / IoT Bridge | **Access** | `50` | None | Untagged VLAN `50` (IOT) |
 | **Port 8** | Spare / Lab Bench | **Access** | `40` | None | Untagged VLAN `40` (HOME) safe default |
 
-### TL-SG108E Configuration Notes
-* **Switch Management IP:** Set static IP `10.10.10.2/24` (Gateway `10.10.10.1`) on the TL-SG108E. Because only Ports `1`, `2`, `3`, and `5` are members of untagged VLAN `1` (`MGMT`), no `HOME` (`40`) or `IOT` (`50`) client port can reach the switch UI without passing through OPNsense firewall rules.
-* **No Double-Tagging:** Each port carries a VLAN either **untagged (PVID)** or **tagged**, never both on the same port.
+### Switch & AP Isolation Notes
+* **Switch Management IP:** Static IP `10.10.10.2/24` (Gateway `10.10.10.1`). Only Ports `1`, `2`, `3`, and `5` are members of untagged VLAN `1` (`MGMT`).
+* **Wireless Client Isolation:** Intra-VLAN client isolation for `IOT` (`50`) is enforced directly on the **Wireless Access Point's IoT/Guest SSID** (Layer 2 wireless isolation), not on OPNsense, since Layer 2 traffic on the same VLAN never hits the router.
 
 ---
 
-## 4. Inter-VLAN Firewall Matrix
+## 5. Inter-VLAN Firewall Matrix & Rule Order
 
-OPNsense enforces a **default-deny** policy between VLANs. Stateful inspection allows return traffic for permitted flows, while new connections are governed by the matrix below:
+OPNsense enforces a **default-deny** policy on every interface. Rules are evaluated top-down on each VLAN interface:
 
-| Source ↓ \ Destination → | **10 (MGMT)** | **20 (SERVICES)** | **30 (DMZ)** | **40 (HOME)** | **50 (IOT)** | **WAN (Internet)** |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **10 (MGMT)** | **Allow** (Intra-VLAN) | **Allow** (Admin/Ansible) | **Allow** (Admin/Ansible) | **Block** | **Block** | **Allow** (Updates/NTP) |
-| **20 (SERVICES)** | **Block** | **Allow** (Intra-VLAN) | **Block** | **Block** | **Block** | **Allow** *(qBittorrent via WG only)* |
-| **30 (DMZ)** | **Block** | **Block** | **Allow** (Intra-VLAN) | **Block** | **Block** | **Allow** (Internet only) |
-| **40 (HOME)** | **Allow** *(Admin PC & Tailscale only)* | **Allow** *(Reverse Proxy & published ports)* | **Allow** *(Game ports)* | **Allow** (Intra-VLAN) | **Allow** *(Optional: manage IoT)* | **Allow** (Internet) |
-| **50 (IOT)** | **Block** | **Block** | **Block** | **Block** | **Block** *(Client isolation)* | **Allow** (Internet only) |
-| **WAN (Inbound)** | **Block** | **Block** | **Allow** *(Forwarded game ports only)* | **Block** | **Block** | — |
+### Rule Evaluation Order (Applied to `SERVICES`, `DMZ`, and `IOT`)
+1. **Allow DNS:** Pass `TCP/UDP` port `53` from `<VLAN> net` to `This Firewall` (or `AdGuard IP` on `HOME`/`SERVICES`).
+2. **Block Router Management (`This Firewall`):** Block `any` from `<VLAN> net` to `This Firewall` *(prevents `DMZ` and `IOT` from reaching the OPNsense web UI, SSH, or Unbound control ports on any gateway or WAN IP)*.
+3. **Allow Internet Only (`!RFC1918`):** Pass `any` from `<VLAN> net` to `!RFC1918` *(an OPNsense alias containing `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)*.
 
-### Key Firewall Notes
-* **DNS & NTP Exception (All VLANs):** Every VLAN (`10`, `20`, `30`, `40`, `50`) is allowed UDP/TCP port `53` to its respective OPNsense gateway (`10.10.X.1`) for AdGuard Home + Unbound DNS resolution, while external DNS (`!10.10.X.1:53`) is blocked or redirected.
-* **MGMT Protection:** Only the static IP of the **HOME Admin PC** (`10.10.40.X`) and authenticated **Tailscale** clients can initiate connections to `10.10.10.0/24` (Proxmox UI/SSH, OPNsense UI, TL-SG108E switch UI, PBS).
+### Access Matrix
 
----
+| Source \ Destination | **This Firewall (OPNsense UI/SSH)** | **10 (MGMT)** | **20 (SERVICES)** | **30 (DMZ)** | **40 (HOME)** | **50 (IOT)** | **!RFC1918 (Internet)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **10 (MGMT)** | **Allow** | **Allow** | **Allow** (Ansible) | **Allow** (Ansible) | **Block** | **Block** | **Allow** |
+| **20 (SERVICES)** | **Block** *(DNS `53` only)* | **Block** | **Allow** | **Block** | **Block** | **Block** | **Allow** *(qBittorrent via WG)* |
+| **30 (DMZ)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Allow** | **Block** | **Block** | **Allow** (Internet only) |
+| **40 (HOME)** | **Allow** *(Admin PC only)* | **Allow** *(Admin PC only)* | **Allow** *(Reverse Proxy & published ports)* | **Allow** *(Game ports)* | **Allow** | **Allow** *(Optional)* | **Allow** |
+| **50 (IOT)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Block** | **Block** | **AP L2 Isolation** | **Allow** (Internet only) |
+| **99 (Emergency `igb2`)** | **Allow** (Unconditional) | **Allow** | **Allow** | **Allow** | **Allow** | **Allow** | **Block** |
+| **WAN (Inbound)** | **Block** | **Block** | **Block** | **Allow** *(Game ports)* | **Block** | **Block** | — |
 
-## 5. Deterministic VMID-to-IP Mapping
-
-Guest IPs follow their Proxmox **VMID** so an address is never a lookup:
-
-* **First digit → VLAN:** `1` = MGMT (`10`), `2` = SERVICES (`20`), `3` = DMZ (`30`)
-* **Last two digits → Host octet:** `100 + <last two digits>`
-
-### Formula
-```text
-VLAN_OCTET = first_digit * 10
-HOST_OCTET = 100 + (VMID % 100)
-IP_ADDRESS = 10.10.<VLAN_OCTET>.<HOST_OCTET>
-```
-
-### Examples
-
-| Guest Type | VMID | VLAN Digit | Last Two Digits | Resulting IP |
-| :--- | :--- | :--- | :--- | :--- |
-| **CT** | `101` | `1` → `10` (MGMT) | `01` → `100 + 1` | `10.10.10.101` |
-| **CT** | `210` | `2` → `20` (SERVICES) | `10` → `100 + 10` | `10.10.20.110` |
-| **VM** | `301` | `3` → `30` (DMZ) | `01` → `100 + 1` | `10.10.30.101` |
-
-### Reserved Host Ranges (Per Subnet)
-
-| Host Octet Range | Allocation | Notes |
-| :--- | :--- | :--- |
-| `.1` | Default Gateway | OPNsense VLAN interface |
-| `.2 – .19` | Core Infrastructure | Switch (`10.10.10.2`), Proxmox host, PBS, reverse proxy, DNS |
-| `.20 – .99` | DHCP Pool | Dynamic client leases (HOME / IOT) |
-| `.100 – .199` | Proxmox Guests | Deterministic VMID mapping (`X00`–`X99` → `.100`–`.199`) |
+### Availability Note on Tailscale
+* **Tailscale runs as an LXC guest on Proxmox (`SERVICES`)**, not on the HP t740 router. While Proxmox is running, Tailscale provides remote access to `MGMT` and `SERVICES`; however, **Tailscale does not survive Proxmox downtime**. Physical access from `HOME` or the dedicated `igb2` emergency port is used when Proxmox is offline.
 
 ---
 
-## 6. VPN Egress Policy
+## 6. Emergency Anti-Lockout & Recovery Plan
 
-* **Scoped Routing:** Only **qBittorrent** traffic leaves through the WireGuard VPN; all other guests and VLANs route normally over WAN.
-* **Implementation & Kill Switch:** Enforced via a **Gluetun sidecar** or **OPNsense policy routing** with a strict kill switch so qBittorrent cannot fall back to clearnet WAN if the WireGuard tunnel drops.
+If a misconfigured firewall rule, VLAN tag change, or `puzzle.opnsense` automation run locks out `MGMT` (`10.10.10.1`) and `HOME` (`10.10.40.1`):
+
+1. **Primary Recovery — Dedicated Emergency Port (`igb2`):**
+   * `igb2` is configured as an independent untagged interface (`10.10.99.1/24`) with its own DHCP server (`10.10.99.10`–`10.10.99.20`) and a permanent top-level firewall rule allowing `10.10.99.0/24` to `This Firewall` (`80`/`443`/`22`) and `MGMT`.
+   * Plug an Ethernet cable directly from a laptop into **`igb2`** on the HP t740 and browse to `10.10.99.1` (HTTPS) to revert the rule or restore a config backup.
+2. **Secondary Recovery — Local Console & Config Rollback:**
+   * Connect a monitor and USB keyboard directly to the HP t740 console.
+   * Use OPNsense console menu option **`13) Restore a backup`** to roll back to the previous automatic XML configuration revision, or option **`8) Shell`** (`pfctl -d` to temporarily disable packet filtering while fixing the rule in the web UI).
 
 ---
 
 ## 7. DNS Architecture (`bloocus.us`)
 
-* **Resolvers:** **AdGuard Home** paired with **OPNsense's Unbound** recursive resolver serves DNS across every VLAN (`10`, `20`, `30`, `40`, `50`).
-* **Split-Horizon Override:** A local DNS rewrite/override resolves `*.bloocus.us` directly to the internal reverse proxy IP when on the home network, keeping internal service traffic local without hairpin NAT.
+Because **AdGuard Home** runs as a guest on Proxmox (`SERVICES`, `10.10.20.X`), handing out AdGuard's IP via DHCP to every VLAN would break internet resolution for `IOT` and `DMZ` (which are blocked from `SERVICES`) and would take down household DNS whenever Proxmox reboots.
+
+### Split-Tier DNS Design
+* **DHCP DNS Server (All VLANs):** DHCP hands out the **OPNsense VLAN gateway (`10.10.X.1`)** on every VLAN (`10`, `20`, `30`, `40`, `50`), ensuring DNS resolution never depends on Proxmox uptime and `IOT`/`DMZ` never cross into `SERVICES`.
+* **Tier 1 — `HOME` (`40`) & `SERVICES` (`20`) via AdGuard Home:**
+  * OPNsense forwards DNS queries from `HOME` and `SERVICES` (or `HOME` DHCP points to AdGuard with `10.10.40.1` as secondary fallback) to **AdGuard Home** (`10.10.20.X`) for ad/tracker blocking and `*.bloocus.us` split-horizon rewrites pointing to the internal reverse proxy.
+  * AdGuard Home uses **OPNsense Unbound** (`10.10.10.1:5353`) as its sole upstream recursive resolver.
+* **Tier 2 — `IOT` (`50`), `DMZ` (`30`), & `MGMT` (`10`) via OPNsense Unbound:**
+  * Queries hit **OPNsense Unbound** directly on `10.10.X.1:53` (with Unbound host overrides for `*.bloocus.us` and `*.mgmt.bloocus.us`). These VLANs never touch `SERVICES` (`20`) and remain 100% functional during Proxmox maintenance.
 
 ### Domain Conventions
 
@@ -122,3 +126,53 @@ IP_ADDRESS = 10.10.<VLAN_OCTET>.<HOST_OCTET>
 | `<service>.bloocus.us` | Internal (Split-Horizon) | Internal Reverse Proxy (`SERVICES`) | `plex.bloocus.us`, `seerr.bloocus.us`, `homepage.bloocus.us` |
 | `<game>.bloocus.us` | External & Internal | OPNsense WAN (port-forwarded to `DMZ`) | `mc.bloocus.us`, `amp.bloocus.us` |
 | `<host>.mgmt.bloocus.us` | Management Only | Direct `MGMT` (`10.10.10.0/24`) IP | `pve.mgmt.bloocus.us`, `opnsense.mgmt.bloocus.us`, `pbs.mgmt.bloocus.us` |
+
+---
+
+## 8. Deterministic VMID-to-IP Mapping
+
+Guest IPs follow their Proxmox **VMID** so an address is never a lookup:
+
+* **First digit -> VLAN:** `1` = MGMT (`10`), `2` = SERVICES (`20`), `3` = DMZ (`30`)
+* **Last two digits -> Host octet:** `100 + <last two digits>`
+
+### Formula
+
+    VLAN_OCTET = first_digit * 10
+    HOST_OCTET = 100 + (VMID % 100)
+    IP_ADDRESS = 10.10.<VLAN_OCTET>.<HOST_OCTET>
+
+### Examples
+
+| Guest Type | VMID | VLAN Digit | Last Two Digits | Resulting IP |
+| :--- | :--- | :--- | :--- | :--- |
+| **CT** | `101` | `1` -> `10` (MGMT) | `01` -> `100 + 1` | `10.10.10.101` |
+| **CT** | `210` | `2` -> `20` (SERVICES) | `10` -> `100 + 10` | `10.10.20.110` |
+| **VM** | `301` | `3` -> `30` (DMZ) | `01` -> `100 + 1` | `10.10.30.101` |
+
+### Reserved Host Ranges (Per Subnet)
+
+| Host Octet Range | Allocation | Notes |
+| :--- | :--- | :--- |
+| `.1` | Default Gateway | OPNsense VLAN interface |
+| `.2 – .19` | Core Infrastructure | Switch (`10.10.10.2`), Proxmox host, PBS, reverse proxy, AdGuard Home |
+| `.20 – .99` | DHCP Pool | Dynamic client leases (HOME / IOT) |
+| `.100 – .199` | Proxmox Guests | Deterministic VMID mapping (`X00`–`X99` -> `.100`–`.199`) |
+
+---
+
+## 9. VPN Egress Policy
+
+* **Scoped Routing:** Only **qBittorrent** traffic leaves through the WireGuard VPN; all other guests and VLANs route normally over WAN.
+* **Implementation & Kill Switch:** Enforced via a **Gluetun sidecar** or **OPNsense policy routing** with a strict kill switch so qBittorrent cannot fall back to clearnet WAN if the WireGuard tunnel drops.
+
+---
+
+## 10. OPNsense Configuration Management (`puzzle.opnsense`)
+
+OPNsense firewall aliases, firewall rules, NAT port forwards, and Unbound host overrides are managed declaratively via Ansible using the **`puzzle.opnsense`** collection (declared in `ansible/requirements.yml`):
+
+* **API Authentication:** Uses a dedicated OPNsense API key + secret stored in `secrets/secrets.sops.yml` and loaded on demand via `community.sops.load_vars` (`no_log: true`).
+* **Safety Guardrails:**
+  * Emergency interface **`igb2` (`10.10.99.0/24`)** rules are excluded from automated deletion/purging so Ansible runs cannot sever recovery access.
+  * Changes are validated with `--check --diff` before applying against `opnsense.mgmt.bloocus.us`.
