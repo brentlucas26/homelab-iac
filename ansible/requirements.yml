@@ -4,5 +4,6 @@ collections:
     version: ">=0.1.0"
   - name: community.sops
     version: ">=1.6.0"
-  - name: puzzle.opnsense
-    version: ">=0.1.0"
+  - name: https://github.com/O-X-L/ansible-opnsense.git
+    type: git
+    version: db384316e4225c68e294688fae01fa69f7452d5d

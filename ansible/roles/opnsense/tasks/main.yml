@@ -1,0 +1,11 @@
+---
+# tasks file for opnsense
+- name: Pull existing aliases from OPNsense
+  oxlorg.opnsense.list:
+    firewall: "{{ opnsense_api_host }}"
+    target: alias
+  register: opnsense_existing_aliases
+
+- name: Display existing aliases
+  ansible.builtin.debug:
+    var: opnsense_existing_aliases.data
