@@ -1,0 +1,10 @@
+---
+opnsense_api_verify_ssl: false
+
+opnsense_interfaces:
+  lan:
+    device: vtnet0
+    description: LAN
+  wan:
+    device: vtnet1
+    description: WAN

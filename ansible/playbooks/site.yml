@@ -5,7 +5,7 @@
   pre_tasks:
     - name: Load encrypted secrets from root secrets directory
       community.sops.load_vars:
-        file: "{{ playbook_dir }}/../../secrets/secrets.sops.yml"
+        file: "{{ playbook_dir }}/../../secrets/proxmox.sops.yml"
       no_log: true
 
   tasks:

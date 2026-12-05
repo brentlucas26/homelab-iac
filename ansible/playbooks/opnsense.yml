@@ -1,0 +1,29 @@
+---
+- name: Configure OPNsense
+  hosts: opnsense
+  gather_facts: false
+  roles:
+    - opnsense
+
+  module_defaults:
+    group/oxlorg.opnsense.all:
+      firewall: "{{ opnsense_api_host }}"
+      api_port: "{{ opnsense_api_port }}"
+      api_key: "{{ opnsense_api_key }}"
+      api_secret: "{{ opnsense_api_secret }}"
+      ssl_verify: "{{ opnsense_api_verify_ssl }}"
+
+  pre_tasks:
+    - name: Load encrypted secrets from root secrets directory
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../secrets/opnsense.sops.yml"
+      no_log: true
+
+    - name: Verify opnsense_api_secret and opnsense_api_key are loaded and non-empty
+      ansible.builtin.assert:
+        that:
+          - opnsense_api_secret is defined
+          - opnsense_api_secret | length > 0
+          - opnsense_api_key is defined
+          - opnsense_api_key | length > 0
+        fail_msg: "opnsense_api_secret and/or opnsense_api_key is missing or empty!"
