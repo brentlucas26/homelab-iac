@@ -1,5 +1,6 @@
 ---
 opnsense_api_verify_ssl: false
+opnsense_api_url: "https://{{ opnsense_api_host }}:{{ opnsense_api_port }}/api"
 
 opnsense_interfaces:
   lan:
@@ -8,3 +9,17 @@ opnsense_interfaces:
   wan:
     device: vtnet1
     description: WAN
+
+opnsense_vlans:
+  - name: "SERVICES"
+    tag: 20
+    description: "VLAN for services"
+  - name: "DMZ"
+    tag: 30
+    description: "VLAN for DMZ"
+  - name: "HOME"
+    tag: 40
+    description: "VLAN for home network"
+  - name: "IOT"
+    tag: 50
+    description: "VLAN for IoT devices"

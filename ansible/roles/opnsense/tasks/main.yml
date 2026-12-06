@@ -9,3 +9,9 @@
 - name: Display existing aliases
   ansible.builtin.debug:
     var: opnsense_existing_aliases.data
+
+- name: Create VLANs
+  ansible.builtin.import_tasks: vlans.yml
+
+- name: Assign VLAN devices to interfaces
+  ansible.builtin.import_tasks: assignments.yml

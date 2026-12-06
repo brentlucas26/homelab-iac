@@ -1,0 +1,19 @@
+---
+# roles/opnsense/handlers/main.yml
+- name: Apply VLAN configuration changes
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: "interface_vlan"
+
+- name: Reconfigure interface assignments
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/reconfigure"
+    method: POST
+    body_format: json
+    body: {}
+
+- name: Apply interface configuration
+  ansible.builtin.command: "configctl interface reconfigure {{ item.identifier }}"
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+  become: true
+  changed_when: true

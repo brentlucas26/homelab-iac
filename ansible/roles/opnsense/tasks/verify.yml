@@ -1,0 +1,22 @@
+---
+# tasks/verify.yml
+- name: Get live interface overview
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
+    method: GET
+  register: opnsense_live_interfaces
+
+- name: Assert VLAN interfaces are up with expected IPv4 CIDR
+  vars:
+    iface: "{{ opnsense_live_interfaces.json.rows | selectattr('identifier', 'equalto', item.identifier) | first }}"
+    expected_cidr: "10.10.{{ item.tag }}.1/24"
+  ansible.builtin.assert:
+    verbosity: 1
+    that:
+      - iface.status == 'up'
+      - iface.addr4 == expected_cidr
+    fail_msg: >-
+      Interface {{ item.identifier }} (VLAN {{ item.tag }}) verification failed:
+      status={{ iface.status | default('unknown') }},
+      addr4={{ iface.addr4 | default('none') }}
+  loop: "{{ opnsense_target_vlan_interfaces }}"
