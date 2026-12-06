@@ -26,8 +26,9 @@ homelab-iac/
 │   └── network.md              # VLANs, VMID-to-IP formula, VPN policy, and DNS conventions
 ├── scripts/
 │   └── bootstrap.sh            # Control-node setup script (SOPS, age, Ansible)
-├── secrets/
-│   └── secrets.sops.yml        # Shared age-encrypted secrets (API tokens, passwords, keys)
+├── secrets/                    # Age-encrypted secrets (API tokens, passwords, keys)
+│   ├── proxmox.sops.yml
+|   └── opnsense.sops.yml
 ├── ansible/
 │   ├── ansible.cfg             # Inventory path and SSH defaults
 │   ├── requirements.yml        # Required Ansible Galaxy collections
@@ -47,7 +48,7 @@ homelab-iac/
 
 Install the following tools on your control machine (WSL2 / Linux):
 
-* **Ansible** (`ansible-core` + `community.proxmox` and `community.sops` collections)
+* **Ansible** (`ansible-core` + `community.proxmox`, `community.sops` and `community.opnsense` collections)
 * **Python dependencies:** `proxmoxer` and `requests` (injected into the `ansible-core` `pipx` environment)
 * **SOPS & age:** For encrypting and decrypting `secrets/secrets.sops.yml`
 * **Terraform:** For declarative Proxmox guest provisioning *(Planned — Phase 3)*

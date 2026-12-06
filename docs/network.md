@@ -171,7 +171,7 @@ Guest IPs follow their Proxmox **VMID** so an address is never a lookup:
 OPNsense firewall aliases, firewall rules, NAT port forwards, and Unbound host overrides are managed declaratively via Ansible using the **`puzzle.opnsense`** collection (declared in `ansible/requirements.yml`):
 
 * **API Authentication:** Uses a dedicated OPNsense API key + secret stored in `secrets/secrets.sops.yml` and loaded on demand via `community.sops.load_vars` (`no_log: true`).
-* **Backup Strategy:** Day-to-day firewall, NAT, and DNS changes live in Git via `puzzle.opnsense` for clean YAML diffs; periodic encrypted `config.xml` snapshots are stored off-repo (Vaultwarden / secured USB) solely for cold-metal recovery.
+* **Backup Strategy:** Day-to-day firewall, NAT, and DNS changes live in Git via `oxlorg.opnsense` for clean YAML diffs; periodic encrypted `config.xml` snapshots are stored off-repo (Vaultwarden / secured USB) solely for cold-metal recovery.
 * **Safety Guardrails:**
   * Emergency interface **`igb2` (`10.10.99.0/24`)** rules are excluded from automated deletion/purging so Ansible runs cannot sever recovery access.
   * Changes are validated with `--check --diff` before applying against `opnsense.mgmt.bloocus.us`.
