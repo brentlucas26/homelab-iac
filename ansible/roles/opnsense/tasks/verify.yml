@@ -11,7 +11,7 @@
     iface: "{{ opnsense_live_interfaces.json.rows | selectattr('identifier', 'equalto', item.identifier) | first }}"
     expected_cidr: "10.10.{{ item.tag }}.1/24"
   ansible.builtin.assert:
-    verbosity: 1
+    quiet: true
     that:
       - iface.status == 'up'
       - iface.addr4 == expected_cidr
@@ -20,3 +20,42 @@
       status={{ iface.status | default('unknown') }},
       addr4={{ iface.addr4 | default('none') }}
   loop: "{{ opnsense_target_vlan_interfaces }}"
+
+- name: Read configured Dnsmasq DHCP ranges from API
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/dnsmasq/settings/search_range"
+    method: GET
+  register: opnsense_dnsmasq_ranges
+  tags: [verify]
+
+- name: Show Dnsmasq ranges
+  ansible.builtin.debug:
+    var: opnsense_dnsmasq_ranges.json.rows
+    verbosity: 1
+  tags: [verify]
+
+- name: Assert VLANs have a Dnsmasq pool with expected range
+  vars:
+    expected_if: "{{ (opnsense_target_vlan_interfaces | selectattr('tag', 'equalto', item.tag) | first).identifier }}"
+    expected_start: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
+    expected_end: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
+    matching_ranges: >-
+      {{
+        opnsense_dnsmasq_ranges.json.rows
+        | selectattr('interface', 'equalto', expected_if)
+        | selectattr('start_addr', 'equalto', expected_start)
+        | selectattr('end_addr', 'equalto', expected_end)
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - matching_ranges | length == 1
+    fail_msg: >-
+      Missing or duplicate Dnsmasq range for VLAN {{ item.name }} ({{ expected_if }}):
+      expected {{ expected_start }} - {{ expected_end }},
+      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'equalto', expected_if) | list }}
+    success_msg: >-
+      Verified Dnsmasq range on {{ expected_if }} ({{ item.name }}): {{ expected_start }} - {{ expected_end }}
+  loop: "{{ opnsense_vlans }}"
+  when: item.dhcp is defined
+  tags: [verify]

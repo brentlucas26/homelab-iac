@@ -15,3 +15,6 @@
 
 - name: Assign VLAN devices to interfaces
   ansible.builtin.import_tasks: assignments.yml
+
+- name: Assign Dnsmasq DHCP ranges to VLANS
+  ansible.builtin.import_tasks: dhcp.yml

@@ -1,17 +1,18 @@
 ---
 # tasks/assignments.yml
 - name: List existing OPNsense VLANs
-  tags: [verify]
   oxlorg.opnsense.list:
     firewall: "{{ opnsense_api_host }}"
     target: interface_vlan
   register: opnsense_vlan_list
+  tags: [verify]
 
 - name: Get existing interface assignments
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/search_item"
     method: GET
   register: opnsense_existing_assignments
+  tags: [verify]
 
 - name: Assign unassigned VLAN devices to interfaces
   ansible.builtin.uri:
@@ -27,7 +28,7 @@
   changed_when: true
   notify: Reconfigure interface assignments
 
-- name: Update description of previously-assigned VLAN devices
+- name: Update description of existing VLAN devices
   vars:
     current_row: "{{ opnsense_existing_assignments.json.rows | selectattr('if', 'equalto', item.device) | first }}"
     desired_descr: "{{ (opnsense_vlans | selectattr('tag', 'equalto', item.vlan) | first).name | upper }}"
@@ -56,7 +57,7 @@
   register: opnsense_refreshed_assignments
   tags: [verify]
 
-- name: Build target_vlan_interfaces list with identifiers and tags
+- name: Build opnsense_target_vlan_interfaces list
   vars:
     opnsense_vlan_device: "{{ (opnsense_vlan_list.data | selectattr('vlan', 'equalto', item.tag) | first).device }}"
     opnsense_matched_row: "{{ opnsense_refreshed_assignments.json.rows | selectattr('if', 'equalto', opnsense_vlan_device) | first }}"

@@ -1,10 +1,15 @@
 ---
 opnsense_api_verify_ssl: false
 opnsense_api_url: "https://{{ opnsense_api_host }}:{{ opnsense_api_port }}/api"
+opnsense_dnsmasq_port: 53053
 
 opnsense_interfaces:
   lan:
     device: vtnet0
+    dhcp:
+      start_host: 200
+      end_host: 249
+    cidr: 10.10.10.0/24
     description: LAN
   wan:
     device: vtnet1
@@ -13,13 +18,25 @@ opnsense_interfaces:
 opnsense_vlans:
   - name: "SERVICES"
     tag: 20
+    dhcp:
+      start_host: 200
+      end_host: 249
     description: "VLAN for services"
   - name: "DMZ"
     tag: 30
+    dhcp:
+      start_host: 200
+      end_host: 249
     description: "VLAN for DMZ"
   - name: "HOME"
     tag: 40
+    dhcp:
+      start_host: 200
+      end_host: 249
     description: "VLAN for home network"
   - name: "IOT"
     tag: 50
+    dhcp:
+      start_host: 200
+      end_host: 249
     description: "VLAN for IoT devices"
