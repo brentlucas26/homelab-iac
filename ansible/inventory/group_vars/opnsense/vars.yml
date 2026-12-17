@@ -1,18 +1,23 @@
 ---
+opnsense_api_key: "{{ opnsense_creds[inventory_hostname].api_key }}"
+opnsense_api_secret: "{{ opnsense_creds[inventory_hostname].api_secret }}"
 opnsense_api_verify_ssl: false
 opnsense_api_url: "https://{{ opnsense_api_host }}:{{ opnsense_api_port }}/api"
 opnsense_dnsmasq_port: 53053
 
+opnsense_lan_device: vtnet0
+opnsense_wan_device: vtnet1
+
 opnsense_interfaces:
   lan:
-    device: vtnet0
+    device: "{{ opnsense_lan_device }}"
     dhcp:
       start_host: 200
       end_host: 249
     cidr: 10.10.10.0/24
     description: LAN
   wan:
-    device: vtnet1
+    device: "{{ opnsense_wan_device }}"
     description: WAN
 
 opnsense_vlans:
