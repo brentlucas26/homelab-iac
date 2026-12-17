@@ -20,6 +20,9 @@
       status={{ iface.status | default('unknown') }},
       addr4={{ iface.addr4 | default('none') }}
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }}"
+  tags: [verify]
 
 - name: Read configured Dnsmasq DHCP ranges from API
   ansible.builtin.uri:
@@ -42,7 +45,7 @@
     matching_ranges: >-
       {{
         opnsense_dnsmasq_ranges.json.rows
-        | selectattr('interface', 'equalto', expected_if)
+        | selectattr('interface', 'in', [expected_if, item.name])
         | selectattr('start_addr', 'equalto', expected_start)
         | selectattr('end_addr', 'equalto', expected_end)
         | list
@@ -53,9 +56,36 @@
     fail_msg: >-
       Missing or duplicate Dnsmasq range for VLAN {{ item.name }} ({{ expected_if }}):
       expected {{ expected_start }} - {{ expected_end }},
-      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'equalto', expected_if) | list }}
+      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'in', [expected_if, item.name]) | list }}
     success_msg: >-
       Verified Dnsmasq range on {{ expected_if }} ({{ item.name }}): {{ expected_start }} - {{ expected_end }}
   loop: "{{ opnsense_vlans }}"
   when: item.dhcp is defined
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [verify]
+
+- name: Assert LAN has a Dnsmasq pool with expected range
+  vars:
+    lan_cfg: "{{ opnsense_interfaces.lan }}"
+    expected_start: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.start_host) }}"
+    expected_end: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.end_host) }}"
+    matching_ranges: >-
+      {{
+        opnsense_dnsmasq_ranges.json.rows
+        | selectattr('interface', 'in', ['lan', lan_cfg.description])
+        | selectattr('start_addr', 'equalto', expected_start)
+        | selectattr('end_addr', 'equalto', expected_end)
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - matching_ranges | length == 1
+    fail_msg: >-
+      Missing or duplicate Dnsmasq range for LAN:
+      expected {{ expected_start }} - {{ expected_end }},
+      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'in', ['lan', lan_cfg.description]) | list }}
+    success_msg: >-
+      Verified Dnsmasq range on LAN: {{ expected_start }} - {{ expected_end }}
+  when: opnsense_interfaces.lan.dhcp is defined
   tags: [verify]
