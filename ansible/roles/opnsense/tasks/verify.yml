@@ -37,55 +37,67 @@
     verbosity: 1
   tags: [verify]
 
-- name: Assert VLANs have a Dnsmasq pool with expected range
+- name: Assert VLANs have exactly one Dnsmasq pool with expected range
   vars:
     expected_if: "{{ (opnsense_target_vlan_interfaces | selectattr('tag', 'equalto', item.tag) | first).identifier }}"
     expected_start: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
     expected_end: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
-    matching_ranges: >-
+    iface_ranges: >-
       {{
         opnsense_dnsmasq_ranges.json.rows
         | selectattr('interface', 'in', [expected_if, item.name])
+        | list
+      }}
+    matching_ranges: >-
+      {{
+        iface_ranges
         | selectattr('start_addr', 'equalto', expected_start)
         | selectattr('end_addr', 'equalto', expected_end)
         | list
       }}
   ansible.builtin.assert:
     that:
+      - iface_ranges | length == 1
       - matching_ranges | length == 1
     fail_msg: >-
-      Missing or duplicate Dnsmasq range for VLAN {{ item.name }} ({{ expected_if }}):
-      expected {{ expected_start }} - {{ expected_end }},
-      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'in', [expected_if, item.name]) | list }}
+      Invalid or stray Dnsmasq range(s) for VLAN {{ item.name }} ({{ expected_if }}):
+      expected 1 range ({{ expected_start }} - {{ expected_end }}),
+      found {{ iface_ranges | length }}: {{ iface_ranges }}
     success_msg: >-
-      Verified Dnsmasq range on {{ expected_if }} ({{ item.name }}): {{ expected_start }} - {{ expected_end }}
+      Verified single Dnsmasq range on {{ expected_if }} ({{ item.name }}): {{ expected_start }} - {{ expected_end }}
   loop: "{{ opnsense_vlans }}"
   when: item.dhcp is defined
   loop_control:
     label: "{{ item.name }}"
   tags: [verify]
 
-- name: Assert LAN has a Dnsmasq pool with expected range
+- name: Assert LAN has exactly one Dnsmasq pool with expected range
   vars:
     lan_cfg: "{{ opnsense_interfaces.lan }}"
     expected_start: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.start_host) }}"
     expected_end: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.end_host) }}"
-    matching_ranges: >-
+    iface_ranges: >-
       {{
         opnsense_dnsmasq_ranges.json.rows
         | selectattr('interface', 'in', ['lan', lan_cfg.description])
+        | list
+      }}
+    matching_ranges: >-
+      {{
+        iface_ranges
         | selectattr('start_addr', 'equalto', expected_start)
         | selectattr('end_addr', 'equalto', expected_end)
         | list
       }}
   ansible.builtin.assert:
     that:
+      - iface_ranges | length == 1
       - matching_ranges | length == 1
     fail_msg: >-
-      Missing or duplicate Dnsmasq range for LAN:
-      expected {{ expected_start }} - {{ expected_end }},
-      found {{ opnsense_dnsmasq_ranges.json.rows | selectattr('interface', 'in', ['lan', lan_cfg.description]) | list }}
+      Invalid or stray Dnsmasq range(s) for LAN:
+      expected 1 range ({{ expected_start }} - {{ expected_end }}),
+      found {{ iface_ranges | length }}: {{ iface_ranges }}
     success_msg: >-
-      Verified Dnsmasq range on LAN: {{ expected_start }} - {{ expected_end }}
+      Verified single Dnsmasq range on LAN: {{ expected_start }} - {{ expected_end }}
   when: opnsense_interfaces.lan.dhcp is defined
   tags: [verify]
