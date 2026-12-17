@@ -33,3 +33,4 @@ We will use **Dnsmasq** for DHCPv4 lease assignment across `LAN` and VLANs `20`â
 
 * **Positive:** Simple, lightweight DHCPv4 service across all five VLANs, full Ansible convergence via `oxlorg.opnsense`, and zero port contention with Unbound on port `53`.
 * **Negative / Maintenance:** Dnsmasq must always remain configured on a non-standard port (`53053`); resetting Dnsmasq DNS port to `0` or `53` would conflict with Unbound on `10.10.X.1:53`.
+* **Drift & Stray Pools:** The Ansible role asserts that each managed interface has exactly one matching Dnsmasq range (`verify.yml`), detecting manually added stray pools without automatically purging themâ€”requiring manual removal if an unmanaged pool is introduced.
