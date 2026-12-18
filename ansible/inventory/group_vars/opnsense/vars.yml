@@ -45,3 +45,43 @@ opnsense_vlans:
       start_host: 200
       end_host: 249
     description: "VLAN for IoT devices"
+
+opnsense_aliases:
+  - name: "RFC1918"
+    type: "network"
+    content:
+      - "10.0.0.0/8"
+      - "172.16.0.0/12"
+      - "192.168.0.0/16"
+    description: "Private RFC1918 address spaces"
+
+opnsense_iot_rules:
+  - description: "ANSIBLE IOT Allow DNS to IoT gateway"
+    sequence: 100
+    action: "pass"
+    protocol: "TCP/UDP"
+    src: "{{ opnsense_iot_iface_id }}"
+    dst: "{{ opnsense_iot_ip_alias }}"
+    dst_port: "53"
+    invert: false
+    log: false
+
+  - description: "ANSIBLE IOT Block firewall self"
+    sequence: 110
+    action: "block"
+    protocol: "any"
+    src: "{{ opnsense_iot_iface_id }}"
+    dst: "(self)"
+    dst_port: ""
+    invert: false
+    log: true
+
+  - description: "ANSIBLE IOT Allow non-RFC1918 WAN"
+    sequence: 120
+    action: "pass"
+    protocol: "any"
+    src: "{{ opnsense_iot_iface_id }}"
+    dst: "RFC1918"
+    dst_port: ""
+    invert: true
+    log: false

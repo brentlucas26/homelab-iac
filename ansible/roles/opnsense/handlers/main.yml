@@ -22,3 +22,13 @@
   oxlorg.opnsense.reload:
     firewall: "{{ opnsense_api_host }}"
     target: dnsmasq
+
+- name: Apply firewall aliases before creating rules
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: "alias"
+
+- name: Reload firewall rules
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: "rule"

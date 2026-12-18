@@ -1,0 +1,64 @@
+---
+# roles/opnsense/tasks/aliases.yml
+
+- name: Resolve VLAN 50 interface identifier and IP alias
+  vars:
+    matched_vlan50: >-
+      {{
+        (opnsense_target_vlan_interfaces | default([]))
+        | selectattr('tag', 'equalto', 50)
+        | map(attribute='identifier')
+        | first
+        | default('')
+      }}
+  ansible.builtin.set_fact:
+    opnsense_iot_iface_id: "{{ matched_vlan50 }}"
+    opnsense_iot_ip_alias: "{{ matched_vlan50 }}ip"
+  tags: [verify]
+
+- name: Assert VLAN 50 interface identifier is resolved and matches ^opt[0-9]+$
+  ansible.builtin.assert:
+    that:
+      - opnsense_iot_iface_id is defined
+      - opnsense_iot_iface_id is match('^opt[0-9]+$')
+    fail_msg: >-
+      VLAN 50 (IOT) interface identifier could not be resolved or is invalid
+      (got '{{ opnsense_iot_iface_id | default('undefined') }}'). Ensure
+      assignments.yml ran first and produced a valid opt<N> identifier for tag 50.
+
+- name: Ensure firewall aliases exist
+  oxlorg.opnsense.alias:
+    firewall: "{{ opnsense_api_host }}"
+    name: "{{ item.name }}"
+    type: "{{ item.type }}"
+    content: "{{ item.content }}"
+    description: "{{ item.description }}"
+    reload: false
+    state: present
+  loop: "{{ opnsense_aliases }}"
+  notify: Apply firewall aliases before creating rules
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Configure IOT firewall rules
+  oxlorg.opnsense.rule:
+    firewall: "{{ opnsense_api_host }}"
+    interface: ["{{ opnsense_iot_iface_id }}"]
+    direction: "in"
+    ip_protocol: "inet"
+    protocol: "{{ item.protocol }}"
+    source_net: "{{ item.src }}"
+    destination_net: "{{ item.dst }}"
+    destination_port: "{{ item.dst_port | default(omit, true) }}"
+    destination_invert: "{{ item.invert | default(false) }}"
+    sequence: "{{ item.sequence }}"
+    match_fields: ["description"]
+    action: "{{ item.action }}"
+    quick: true
+    log: "{{ item.log | default(true) }}"
+    enabled: true
+    reload: false
+    description: "{{ item.description }}"
+  loop: "{{ opnsense_iot_rules }}"
+  notify: Reload firewall rules

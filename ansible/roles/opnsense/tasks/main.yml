@@ -1,15 +1,5 @@
 ---
 # tasks file for opnsense
-- name: Pull existing aliases from OPNsense
-  oxlorg.opnsense.list:
-    firewall: "{{ opnsense_api_host }}"
-    target: alias
-  register: opnsense_existing_aliases
-
-- name: Display existing aliases
-  ansible.builtin.debug:
-    var: opnsense_existing_aliases.data
-
 - name: Create VLANs
   ansible.builtin.import_tasks: vlans.yml
 
@@ -18,3 +8,6 @@
 
 - name: Assign Dnsmasq DHCP ranges to VLANS
   ansible.builtin.import_tasks: dhcp.yml
+
+- name: Configue VLAN aliases
+  ansible.builtin.import_tasks: firewall.yml
