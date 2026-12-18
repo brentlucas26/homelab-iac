@@ -9,5 +9,8 @@
 - name: Assign Dnsmasq DHCP ranges to VLANS
   ansible.builtin.import_tasks: dhcp.yml
 
+- name: Configure Unbound
+  ansible.builtin.import_tasks: unbound.yml
+
 - name: Configue VLAN aliases
   ansible.builtin.import_tasks: firewall.yml

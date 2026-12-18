@@ -5,8 +5,8 @@ opnsense_api_verify_ssl: false
 opnsense_api_url: "https://{{ opnsense_api_host }}:{{ opnsense_api_port }}/api"
 opnsense_dnsmasq_port: 53053
 
-opnsense_lan_device: vtnet0
-opnsense_wan_device: vtnet1
+opnsense_lan_device: vtnet0 # overridden by opnsense_t740's host_vars
+opnsense_wan_device: vtnet1 # overridden by opnsense_t740's host_vars
 
 opnsense_interfaces:
   lan:
@@ -85,3 +85,43 @@ opnsense_iot_rules:
     dst_port: ""
     invert: true
     log: false
+
+opnsense_unbound_general:
+  enabled: true
+  port: 53
+  dnssec: true
+  interfaces: []
+  outgoing_interfaces: []
+  register_dhcp_leases: false
+  dns64: false
+  dns64_prefix: "64:ff9b::/96"
+  flush_dns_cache: false
+  aaaa_only_mode: false
+  txt_records: false
+  local_zone_type: transparent
+  wpad: false
+  register_ipv6_link_local: true
+  register_system_records: true
+  register_dhcp_static_mappings: false
+
+opnsense_unbound_dnsbl:
+  - description: "ANSIBLE DNSBL HaGeZi Pro"
+    enabled: true
+    providers:
+      - hgz003
+    download_urls: []
+    domains_allow: []
+    domains_block: []
+    wildcard_domains_block: []
+    source_networks: []
+    nxdomain: false
+    cache_ttl: 72000
+
+opnsense_unbound_forwards:
+  - description: "Forward default domain to Dnsmasq DHCP"
+    enabled: true
+    type: forward
+    domain: "home.bloocus.us"
+    target: "127.0.0.1"
+    port: "{{ opnsense_dnsmasq_port }}"
+    forward_tcp: false

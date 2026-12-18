@@ -1,0 +1,58 @@
+---
+# tasks/unbound.yml
+- name: Configure OPNsense Unbound General settings
+  oxlorg.opnsense.unbound_general:
+    firewall: "{{ opnsense_api_host }}"
+    enabled: "{{ opnsense_unbound_general.enabled }}"
+    port: "{{ opnsense_unbound_general.port }}"
+    dnssec: "{{ opnsense_unbound_general.dnssec }}"
+    interfaces: "{{ opnsense_unbound_general.interfaces }}"
+    outgoing_interfaces: "{{ opnsense_unbound_general.outgoing_interfaces }}"
+    register_dhcp_leases: "{{ opnsense_unbound_general.register_dhcp_leases }}"
+    dns64: "{{ opnsense_unbound_general.dns64 }}"
+    dns64_prefix: "{{ opnsense_unbound_general.dns64_prefix }}"
+    flush_dns_cache: "{{ opnsense_unbound_general.flush_dns_cache }}"
+    aaaa_only_mode: "{{ opnsense_unbound_general.aaaa_only_mode }}"
+    txt_records: "{{ opnsense_unbound_general.txt_records }}"
+    local_zone_type: "{{ opnsense_unbound_general.local_zone_type }}"
+    wpad: "{{ opnsense_unbound_general.wpad }}"
+    register_ipv6_link_local: "{{ opnsense_unbound_general.register_ipv6_link_local }}"
+    register_system_records: "{{ opnsense_unbound_general.register_system_records }}"
+    register_dhcp_static_mappings: "{{ opnsense_unbound_general.register_dhcp_static_mappings }}"
+    reload: false
+  notify: Reload Unbound
+
+- name: Configure Unbound DNSBL
+  oxlorg.opnsense.unbound_dnsbl:
+    firewall: "{{ opnsense_api_host }}"
+    name: "{{ item.description }}"
+    enabled: "{{ item.enabled }}"
+    providers: "{{ item.providers }}"
+    download_urls: "{{ item.download_urls }}"
+    domains_allow: "{{ item.domains_allow }}"
+    domains_block: "{{ item.domains_block }}"
+    wildcard_domains_block: "{{ item.wildcard_domains_block }}"
+    source_networks: "{{ item.source_networks }}"
+    nxdomain: "{{ item.nxdomain }}"
+    cache_ttl: "{{ item.cache_ttl }}"
+    reload: false
+  loop: "{{ opnsense_unbound_dnsbl }}"
+  loop_control:
+    label: "{{ item.description }}"
+  notify: Apply Unbound DNSBL
+
+- name: Configure Unbound Domain Forwarders
+  oxlorg.opnsense.unbound_forward:
+    firewall: "{{ opnsense_api_host }}"
+    description: "{{ item.description }}"
+    enabled: "{{ item.enabled }}"
+    type: "{{ item.type }}"
+    domain: "{{ item.domain }}"
+    target: "{{ item.target }}"
+    port: "{{ item.port }}"
+    forward_tcp: "{{ item.forward_tcp }}"
+    reload: false
+  loop: "{{ opnsense_unbound_forwards }}"
+  loop_control:
+    label: "{{ item.description }}"
+  notify: Reload Unbound

@@ -32,3 +32,17 @@
   oxlorg.opnsense.reload:
     firewall: "{{ opnsense_api_host }}"
     target: "rule"
+
+- name: Apply Unbound DNSBL
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/unbound/service/dnsbl"
+    method: POST
+    body_format: json
+    body: {}
+    timeout: 120
+    status_code: [200]
+
+- name: Reload Unbound
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: "unbound"
