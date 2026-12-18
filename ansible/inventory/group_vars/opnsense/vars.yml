@@ -125,3 +125,12 @@ opnsense_unbound_forwards:
     target: "127.0.0.1"
     port: "{{ opnsense_dnsmasq_port }}"
     forward_tcp: false
+
+opnsense_dhcp_reservations:
+  - description: "ANSIBLE AP EAP225"
+    hardware_addr: ["28:91:04:01:4b:b8"]
+    ip: ["10.10.10.4"]
+    host: "eap225"
+    domain: "home.bloocus.us"
+    local: false
+    ignore: false
