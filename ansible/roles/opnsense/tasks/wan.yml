@@ -1,0 +1,30 @@
+---
+# tasks/wan.yml
+
+- name: Read existing WAN interface configuration
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/get_item/wan"
+    method: GET
+  register: opnsense_wan_current
+
+- name: Configure WAN private and bogon network blocking
+  vars:
+    desired_state: "{{ opnsense_wan_block_private_bogons | bool | ternary('1', '0') }}"
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/set_item/wan"
+    method: POST
+    body_format: json
+    body:
+      interface:
+        blockpriv: "{{ desired_state }}"
+        blockbogons: "{{ desired_state }}"
+  register: opnsense_wan_update
+  failed_when: opnsense_wan_update.json.result | default('') != 'saved'
+  changed_when: true
+  when: >-
+    (opnsense_wan_current.json.interface.blockpriv | string)
+    != (desired_state | string)
+    or
+    (opnsense_wan_current.json.interface.blockbogons | string)
+    != (desired_state | string)
+  notify: Reconfigure interface assignments

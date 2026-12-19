@@ -1,5 +1,13 @@
 ---
 # roles/opnsense/handlers/main.yml
+- name: Reconfigure system tunables
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/reconfigure"
+    method: POST
+    body_format: json
+    body: {}
+  changed_when: true
+
 - name: Apply VLAN configuration changes
   oxlorg.opnsense.reload:
     firewall: "{{ opnsense_api_host }}"

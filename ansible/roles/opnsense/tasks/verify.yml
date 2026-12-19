@@ -192,3 +192,82 @@
   loop_control:
     label: "{{ item.description }}"
   tags: [verify]
+
+
+# ======================== System Tunables ========================
+
+- name: Read configured system tunables
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/search_item?current=1&rowCount=-1"
+    method: GET
+  register: opnsense_live_tunables
+  tags: [verify]
+
+- name: Assert system tunables have expected values
+  vars:
+    hits: >-
+      {{
+        opnsense_live_tunables.json.rows
+        | selectattr('tunable', 'equalto', item.tunable)
+        | list
+      }}
+    row: "{{ hits | first | default({}) }}"
+  ansible.builtin.assert:
+    that:
+      - hits | length == 1
+      - (row.value | default('') | string) == (item.value | string)
+      - row.descr | default('') == item.descr
+    fail_msg: >-
+      System tunable verification failed:
+      {{ item.tunable }}.
+      Expected value={{ item.value }},
+      actual={{ row }}.
+    success_msg: >-
+      Verified {{ item.tunable }}={{ item.value }}.
+  loop: "{{ opnsense_tunables }}"
+  loop_control:
+    label: "{{ item.tunable }}"
+  tags: [verify]
+
+
+# ======================== WAN Protection ========================
+
+- name: Read configured WAN interface
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/get_item/wan"
+    method: GET
+  register: opnsense_live_wan
+  tags: [verify]
+
+- name: Assert WAN protection matches desired state
+  vars:
+    desired_state: "{{ opnsense_wan_block_private_bogons | bool | ternary('1', '0') }}"
+    wan: "{{ opnsense_live_wan.json.interface }}"
+  ansible.builtin.assert:
+    that:
+      - (wan.blockpriv | string) == (desired_state | string)
+      - (wan.blockbogons | string) == (desired_state | string)
+    fail_msg: >-
+      WAN protection verification failed:
+      expected={{ desired_state }},
+      blockpriv={{ wan.blockpriv }},
+      blockbogons={{ wan.blockbogons }}.
+    success_msg: >-
+      Verified WAN private and bogon network blocking:
+      {{ opnsense_wan_block_private_bogons | bool }}.
+  tags: [verify]
+
+- name: Check for pending interface configuration changes
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/pending"
+    method: GET
+  register: opnsense_pending_interfaces
+  tags: [verify]
+
+- name: Assert no pending interface configuration changes
+  ansible.builtin.assert:
+    that:
+      - opnsense_pending_interfaces.json.status == 'ok'
+    success_msg: "No pending interface configuration changes."
+    fail_msg: "OPNsense has pending interface configuration changes."
+  tags: [verify]

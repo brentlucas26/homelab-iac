@@ -278,3 +278,14 @@ opnsense_dhcp_reservations:
     domain: "home.bloocus.us"
     local: false
     ignore: false
+
+opnsense_tunables:
+  - tunable: "hint.uart.0.disabled"
+    value: "1"
+    descr: "t740 hangs probing uart0 at boot"
+
+  - tunable: "hint.uart.1.disabled"
+    value: "1"
+    descr: "t740 hangs probing uart1 at boot"
+
+opnsense_wan_block_private_bogons: false
