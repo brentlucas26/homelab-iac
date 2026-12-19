@@ -106,80 +106,89 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/firewall/filter/search_rule?current=1&rowCount=-1"
     method: GET
-  register: opnsense_firewall_rules
+  register: opnsense_firewall_rules_result
   tags: [verify]
 
-- name: Print one IOT rule row
+- name: Assert count of managed VLAN firewall rules
   vars:
-    iot_rows: >-
+    matched_rows: >-
       {{
-        opnsense_firewall_rules.json.rows | default([])
+        opnsense_firewall_rules_result.json.rows | default([])
         | selectattr('description', 'defined')
-        | selectattr('description', 'in', opnsense_iot_rules | map(attribute='description') | list)
+        | selectattr(
+            'description',
+            'in',
+            opnsense_firewall_rules
+            | map(attribute='description')
+            | list
+          )
         | list
-      }}
-  ansible.builtin.debug:
-    msg: "{{ iot_rows | first | default({}) }}"
-    verbosity: 1
-  tags: [verify]
-
-- name: Assert count of IOT rules matches expected list
-  vars:
-    matched_count: >-
-      {{
-        opnsense_firewall_rules.json.rows | default([])
-        | selectattr('description', 'defined')
-        | selectattr('description', 'in', opnsense_iot_rules | map(attribute='description') | list)
-        | list
-        | length
       }}
   ansible.builtin.assert:
     that:
-      - "matched_count == (opnsense_iot_rules | length)"
-    fail_msg: "Expected {{ opnsense_iot_rules | length }} IOT rules, found {{ matched_count }}."
+      - matched_rows | length == opnsense_firewall_rules | length
+    fail_msg: >-
+      Expected {{ opnsense_firewall_rules | length }}
+      managed rules, found {{ matched_rows | length }}.
   tags: [verify]
 
-- name: Assert each IOT rule has expected fields
+- name: Assert firewall rule VLAN tags are integers
+  ansible.builtin.assert:
+    that:
+      - item.tag is integer
+    fail_msg: >-
+      Rule '{{ item.description }}' has an invalid VLAN tag.
+      Expected integer, got {{ item.tag | type_debug }}.
+  loop: "{{ opnsense_firewall_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  tags: [verify]
+
+- name: Assert each VLAN firewall rule has expected fields
   vars:
-    all_rows: "{{ opnsense_firewall_rules.json.rows | default([]) }}"
+    vlan_iface: "{{ opnsense_vlan_iface_map[item.tag] }}"
+    vlan_aliases:
+      vlan_net: "{{ vlan_iface }}"
+      vlan_ip: "{{ vlan_iface }}ip"
+    expected_src: "{{ vlan_aliases.get(item.src, item.src) }}"
+    expected_dst: "{{ vlan_aliases.get(item.dst, item.dst) }}"
     hits: >-
       {{
-        all_rows
+        opnsense_firewall_rules_result.json.rows | default([])
         | selectattr('description', 'defined')
         | selectattr('description', 'equalto', item.description)
         | list
       }}
     row: "{{ hits | first | default({}) }}"
-    row_inv: "{{ row.destination_not | default('') | bool }}"
-    exp_inv: "{{ item.invert | default(false) | bool }}"
-    row_log: "{{ row.log | default('') | bool }}"
-    exp_log: "{{ item.log | default(true) | bool }}"
-    row_port: "{{ row.destination_port | default('') | string }}"
-    exp_port: "{{ item.dst_port | default('') | string }}"
+
   ansible.builtin.assert:
     that:
-      - "(hits | length) == 1"
-      - "(row.sequence | default(-1) | int) == (item.sequence | int)"
-      - "(row.action | default('') | string) == (item.action | string)"
-      - "(row.interface | default('') | string) == (opnsense_iot_iface_id | string)"
-      - "(row.source_net | default('') | string) == (item.src | string)"
-      - "(row.destination_net | default('') | string) == (item.dst | string)"
-      - "row_inv == exp_inv"
-      - "row_log == exp_log"
-      - "(row.protocol | default('') | string) == (item.protocol | string)"
-      - "row_port == exp_port"
+      - hits | length == 1
+      - (row.sequence | default(-1) | int) == (item.sequence | int)
+      - row.action | default('') == item.action
+      - row.interface | default('') == vlan_iface
+      - row.source_net | default('') == expected_src
+      - row.destination_net | default('') == expected_dst
+      - row.protocol | default('') == item.protocol
+      - >-
+        (row.destination_port | default('') | string)
+        == (item.dst_port | default('') | string)
+      - >-
+        (row.destination_not | default(false) | bool)
+        == (item.invert | default(false) | bool)
+      - >-
+        (row.log | default(false) | bool)
+        == (item.log | default(true) | bool)
+
     fail_msg: >-
-      Rule check failed for '{{ item.description }}' (matches={{ hits | length }}):
-      seq={{ row.sequence | default('') }} (exp {{ item.sequence }}),
-      action={{ row.action | default('') }} (exp {{ item.action }}),
-      iface={{ row.interface | default('') }} (exp {{ opnsense_iot_iface_id }}),
-      src={{ row.source_net | default('') }} (exp {{ item.src }}),
-      dst={{ row.destination_net | default('') }} (exp {{ item.dst }}),
-      dest_not={{ row.destination_not | default('') }} -> inv={{ row_inv }} (exp {{ exp_inv }}),
-      log_raw={{ row.log | default('') }} -> log={{ row_log }} (exp {{ exp_log }}),
-      proto={{ row.protocol | default('') }} (exp {{ item.protocol }}),
-      port={{ row_port }} (exp {{ exp_port }}).
-  loop: "{{ opnsense_iot_rules }}"
+      Firewall rule verification failed:
+      {{ item.description }} on {{ vlan_iface }}.
+      Actual API row: {{ row }}
+
+    success_msg: >-
+      Verified {{ item.description }} on {{ vlan_iface }}.
+
+  loop: "{{ opnsense_firewall_rules }}"
   loop_control:
     label: "{{ item.description }}"
   tags: [verify]

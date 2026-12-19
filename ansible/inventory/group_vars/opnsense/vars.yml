@@ -8,6 +8,11 @@ opnsense_dnsmasq_port: 53053
 opnsense_lan_device: vtnet0 # overridden by opnsense_t740's host_vars
 opnsense_wan_device: vtnet1 # overridden by opnsense_t740's host_vars
 
+opnsense_home_admin_hosts:
+  - "10.10.40.10"  # Admin workstation
+  - "10.10.40.5" # Admin Laptop
+
+# ======================== OPNsense Interfaces ========================
 opnsense_interfaces:
   lan:
     device: "{{ opnsense_lan_device }}"
@@ -19,7 +24,7 @@ opnsense_interfaces:
   wan:
     device: "{{ opnsense_wan_device }}"
     description: WAN
-
+# ======================== OPNsense VLANS ========================
 opnsense_vlans:
   - name: "SERVICES"
     tag: 20
@@ -45,7 +50,7 @@ opnsense_vlans:
       start_host: 200
       end_host: 249
     description: "VLAN for IoT devices"
-
+# ======================== OPNsense Aliases ========================
 opnsense_aliases:
   - name: "RFC1918"
     type: "network"
@@ -55,37 +60,160 @@ opnsense_aliases:
       - "192.168.0.0/16"
     description: "Private RFC1918 address spaces"
 
-opnsense_iot_rules:
-  - description: "ANSIBLE IOT Allow DNS to IoT gateway"
+  - name: "HOME_ADMIN_HOSTS"
+    type: "host"
+    content: "{{ opnsense_home_admin_hosts }}"
+    description: "HOME hosts authorized for infrastructure management"
+
+  - name: "FIREWALL_ADMIN_PORTS"
+    type: "port"
+    content:
+      - "22"
+      - "443"
+    description: "OPNsense SSH and HTTPS management ports"
+
+opnsense_firewall_rules:
+# ======================== VLAN 20 - Services ========================
+  - tag: 20
+    description: "ANSIBLE SERVICES Allow DNS to SERVICES gateway"
     sequence: 100
     action: "pass"
     protocol: "TCP/UDP"
-    src: "{{ opnsense_iot_iface_id }}"
-    dst: "{{ opnsense_iot_ip_alias }}"
+    src: "vlan_net"
+    dst: "vlan_ip"
     dst_port: "53"
-    invert: false
     log: false
 
-  - description: "ANSIBLE IOT Block firewall self"
+  - tag: 20
+    description: "ANSIBLE SERVICES Block firewall self"
     sequence: 110
     action: "block"
     protocol: "any"
-    src: "{{ opnsense_iot_iface_id }}"
+    src: "vlan_net"
     dst: "(self)"
-    dst_port: ""
-    invert: false
     log: true
 
-  - description: "ANSIBLE IOT Allow non-RFC1918 WAN"
+  - tag: 20
+    description: "ANSIBLE SERVICES Allow non-RFC1918 WAN"
     sequence: 120
     action: "pass"
     protocol: "any"
-    src: "{{ opnsense_iot_iface_id }}"
+    src: "vlan_net"
     dst: "RFC1918"
-    dst_port: ""
     invert: true
     log: false
 
+# ======================== VLAN 30 - DMZ ========================
+  - tag: 30
+    description: "ANSIBLE DMZ Allow DNS to DMZ gateway"
+    sequence: 100
+    action: "pass"
+    protocol: "TCP/UDP"
+    src: "vlan_net"
+    dst: "vlan_ip"
+    dst_port: "53"
+    log: false
+
+  - tag: 30
+    description: "ANSIBLE DMZ Block firewall self"
+    sequence: 110
+    action: "block"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "(self)"
+    log: true
+
+  - tag: 30
+    description: "ANSIBLE DMZ Allow non-RFC1918 WAN"
+    sequence: 120
+    action: "pass"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "RFC1918"
+    invert: true
+    log: false
+
+# ======================== VLAN 40 - HOME ========================
+  - tag: 40
+    description: "ANSIBLE HOME Allow admin firewall management"
+    sequence: 80
+    action: "pass"
+    protocol: "TCP"
+    src: "HOME_ADMIN_HOSTS"
+    dst: "(self)"
+    dst_port: "FIREWALL_ADMIN_PORTS"
+    log: true
+
+  - tag: 40
+    description: "ANSIBLE HOME Allow admin access to MGMT"
+    sequence: 90
+    action: "pass"
+    protocol: "any"
+    src: "HOME_ADMIN_HOSTS"
+    dst: "lan"
+    log: true
+
+  - tag: 40
+    description: "ANSIBLE HOME Allow DNS to HOME gateway"
+    sequence: 100
+    action: "pass"
+    protocol: "TCP/UDP"
+    src: "vlan_net"
+    dst: "vlan_ip"
+    dst_port: "53"
+    log: false
+
+  - tag: 40
+    description: "ANSIBLE HOME Block firewall self"
+    sequence: 110
+    action: "block"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "(self)"
+    log: true
+
+  - tag: 40
+    description: "ANSIBLE HOME Allow non-RFC1918 WAN"
+    sequence: 120
+    action: "pass"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "RFC1918"
+    invert: true
+    log: false
+
+# ======================== VLAN 50 - IOT ========================
+
+  - tag: 50
+    description: "ANSIBLE IOT Allow DNS to IoT gateway"
+    sequence: 100
+    action: "pass"
+    protocol: "TCP/UDP"
+    src: "vlan_net"
+    dst: "vlan_ip"
+    dst_port: "53"
+    log: false
+
+  - tag: 50
+    description: "ANSIBLE IOT Block firewall self"
+    sequence: 110
+    action: "block"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "(self)"
+    log: true
+
+  - tag: 50
+    description: "ANSIBLE IOT Allow non-RFC1918 WAN"
+    sequence: 120
+    action: "pass"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "RFC1918"
+    invert: true
+    log: false
+
+# ======================= OPNsense Unbound =======================
 opnsense_unbound_general:
   enabled: true
   port: 53
@@ -131,6 +259,22 @@ opnsense_dhcp_reservations:
     hardware_addr: ["28:91:04:01:4b:b8"]
     ip: ["10.10.10.4"]
     host: "eap225"
+    domain: "home.bloocus.us"
+    local: false
+    ignore: false
+
+  - description: "ANSIBLE ADMIN LAPTOP"
+    hardware_addr: ["4C:A9:54:1A:AE:5A"]
+    ip: ["10.10.40.5"]
+    host: "BrentLaptop"
+    domain: "home.bloocus.us"
+    local: false
+    ignore: false
+
+  - description: "ANSIBLE ADMIN WORKSTATION"
+    hardware_addr: ["34:5A:60:A4:35:1B"]
+    ip: ["10.10.40.10"]
+    host: "BrentWorkstation"
     domain: "home.bloocus.us"
     local: false
     ignore: false
