@@ -1,0 +1,54 @@
+---
+# tasks/dhcp.yml
+- name: Configure Dnsmasq service
+  oxlorg.opnsense.dnsmasq_general:
+    firewall: "{{ opnsense_api_host }}"
+    enabled: true
+    interfaces: "{{ ['lan'] + (opnsense_target_vlan_interfaces | map(attribute='identifier') | list) }}"
+    port: "{{ opnsense_dnsmasq_port }}"
+    dhcp_fqdn: true
+    dhcp_enable_ra: false
+    reload: false
+  notify: Apply Dnsmasq configuration
+
+- name: Configure Dnsmasq DHCP LAN Range
+  oxlorg.opnsense.dnsmasq_range:
+    firewall: "{{ opnsense_api_host }}"
+    interface: "LAN"
+    description: "LAN DHCP Pool"
+    start_addr: "{{ opnsense_interfaces.lan.cidr | ansible.utils.nthhost(opnsense_interfaces.lan.dhcp.start_host) }}"
+    end_addr: "{{ opnsense_interfaces.lan.cidr | ansible.utils.nthhost(opnsense_interfaces.lan.dhcp.end_host) }}"
+    state: present
+    reload: false
+  when: opnsense_interfaces.lan.dhcp is defined
+  notify: Apply Dnsmasq configuration
+
+- name: Configure Dnsmasq DHCP VLAN Ranges
+  oxlorg.opnsense.dnsmasq_range:
+    firewall: "{{ opnsense_api_host }}"
+    interface: "{{ item.name }}"
+    description: "{{ item.name | upper }} DHCP Pool"
+    start_addr: "{{ ('10.10.'~item.tag~'.0/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
+    end_addr: "{{ ('10.10.'~item.tag~'.0/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
+    state: present
+    reload: false
+  loop: "{{ opnsense_vlans }}"
+  when: item.dhcp is defined
+  notify: Apply Dnsmasq configuration
+
+- name: Assign Reserved DHCP Addresses
+  oxlorg.opnsense.dnsmasq_host:
+    firewall: "{{ opnsense_api_host }}"
+    description: "{{ item.description }}"
+    hardware_addr: "{{ item.hardware_addr }}"
+    ip: "{{ item.ip }}"
+    host: "{{ item.host }}"
+    domain: "{{ item.domain }}"
+    local: "{{ item.local }}"
+    ignore: "{{ item.ignore }}"
+    state: present
+    reload: false
+  loop: "{{ opnsense_dhcp_reservations }}"
+  loop_control:
+    label: "{{ item.description }}"
+  notify: Apply Dnsmasq configuration

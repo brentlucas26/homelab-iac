@@ -1,0 +1,69 @@
+---
+# tasks/interfaces_ip.yml
+- name: Derive API twin hostname
+  ansible.builtin.set_fact:
+    opnsense_api_twin: "{{ inventory_hostname | regex_replace('[-_]ssh$', '') }}"
+
+- name: Import opnsense_target_vlan_interfaces from API host
+  ansible.builtin.set_fact:
+    opnsense_target_vlan_interfaces: "{{ hostvars[opnsense_api_twin].opnsense_target_vlan_interfaces }}"
+    opnsense_vlans: "{{ hostvars[opnsense_api_twin].opnsense_vlans }}"
+
+- name: Guard against accidental LAN or WAN modifications
+  ansible.builtin.assert:
+    that:
+      - item.identifier is match('^opt[0-9]+$')
+      - item.identifier not in ['lan', 'wan']
+    fail_msg: "Cannot modify protected interface {{ item.identifier }}."
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+
+- name: Fetch OPNsense config.xml to local directory
+  ansible.builtin.fetch:
+    src: /conf/config.xml
+    dest: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
+    flat: true
+  changed_when: false
+
+- name: Enable target VLAN interfaces in config.xml
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  community.general.xml:
+    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
+    xpath: "/opnsense/interfaces/{{ item.identifier }}/enable"
+    value: "1"
+    pretty_print: true
+  delegate_to: localhost
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+
+- name: Set IPv4 address for target VLAN interfaces in config.xml
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  community.general.xml:
+    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
+    xpath: "/opnsense/interfaces/{{ item.identifier }}/ipaddr"
+    value: "10.10.{{ item.tag }}.1"
+    pretty_print: true
+  delegate_to: localhost
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+
+- name: Set IPv4 subnet for target VLAN interfaces in config.xml
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  community.general.xml:
+    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
+    xpath: "/opnsense/interfaces/{{ item.identifier }}/subnet"
+    value: "24"
+    pretty_print: true
+  delegate_to: localhost
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+
+- name: Push updated config.xml back to OPNsense
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
+    dest: /conf/config.xml
+    owner: wwwonly
+    group: wheel
+    mode: '0640'
+    backup: true
+  become: true
+  notify: Apply interface configuration

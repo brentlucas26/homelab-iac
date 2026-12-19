@@ -1,0 +1,273 @@
+---
+# tasks/verify.yml
+- name: Get live interface overview
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
+    method: GET
+  register: opnsense_live_interfaces
+
+- name: Assert VLAN interfaces are up with expected IPv4 CIDR
+  vars:
+    iface: "{{ opnsense_live_interfaces.json.rows | selectattr('identifier', 'equalto', item.identifier) | first }}"
+    expected_cidr: "10.10.{{ item.tag }}.1/24"
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - iface.status == 'up'
+      - iface.addr4 == expected_cidr
+    fail_msg: >-
+      Interface {{ item.identifier }} (VLAN {{ item.tag }}) verification failed:
+      status={{ iface.status | default('unknown') }},
+      addr4={{ iface.addr4 | default('none') }}
+  loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }}"
+  tags: [verify]
+
+- name: Read configured Dnsmasq DHCP ranges from API
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/dnsmasq/settings/search_range"
+    method: GET
+  register: opnsense_dnsmasq_ranges
+  tags: [verify]
+
+- name: Show Dnsmasq ranges
+  ansible.builtin.debug:
+    var: opnsense_dnsmasq_ranges.json.rows
+    verbosity: 1
+  tags: [verify]
+
+- name: Assert VLANs have exactly one Dnsmasq pool with expected range
+  vars:
+    expected_if: "{{ (opnsense_target_vlan_interfaces | selectattr('tag', 'equalto', item.tag) | first).identifier }}"
+    expected_start: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
+    expected_end: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
+    iface_ranges: >-
+      {{
+        opnsense_dnsmasq_ranges.json.rows
+        | selectattr('interface', 'in', [expected_if, item.name])
+        | list
+      }}
+    matching_ranges: >-
+      {{
+        iface_ranges
+        | selectattr('start_addr', 'equalto', expected_start)
+        | selectattr('end_addr', 'equalto', expected_end)
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - iface_ranges | length == 1
+      - matching_ranges | length == 1
+    fail_msg: >-
+      Invalid or stray Dnsmasq range(s) for VLAN {{ item.name }} ({{ expected_if }}):
+      expected 1 range ({{ expected_start }} - {{ expected_end }}),
+      found {{ iface_ranges | length }}: {{ iface_ranges }}
+    success_msg: >-
+      Verified single Dnsmasq range on {{ expected_if }} ({{ item.name }}): {{ expected_start }} - {{ expected_end }}
+  loop: "{{ opnsense_vlans }}"
+  when: item.dhcp is defined
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [verify]
+
+- name: Assert LAN has exactly one Dnsmasq pool with expected range
+  vars:
+    lan_cfg: "{{ opnsense_interfaces.lan }}"
+    expected_start: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.start_host) }}"
+    expected_end: "{{ lan_cfg.cidr | ansible.utils.nthhost(lan_cfg.dhcp.end_host) }}"
+    iface_ranges: >-
+      {{
+        opnsense_dnsmasq_ranges.json.rows
+        | selectattr('interface', 'in', ['lan', lan_cfg.description])
+        | list
+      }}
+    matching_ranges: >-
+      {{
+        iface_ranges
+        | selectattr('start_addr', 'equalto', expected_start)
+        | selectattr('end_addr', 'equalto', expected_end)
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - iface_ranges | length == 1
+      - matching_ranges | length == 1
+    fail_msg: >-
+      Invalid or stray Dnsmasq range(s) for LAN:
+      expected 1 range ({{ expected_start }} - {{ expected_end }}),
+      found {{ iface_ranges | length }}: {{ iface_ranges }}
+    success_msg: >-
+      Verified single Dnsmasq range on LAN: {{ expected_start }} - {{ expected_end }}
+  when: opnsense_interfaces.lan.dhcp is defined
+  tags: [verify]
+
+- name: Read all firewall rules
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/firewall/filter/search_rule?current=1&rowCount=-1"
+    method: GET
+  register: opnsense_firewall_rules_result
+  tags: [verify]
+
+- name: Assert count of managed VLAN firewall rules
+  vars:
+    matched_rows: >-
+      {{
+        opnsense_firewall_rules_result.json.rows | default([])
+        | selectattr('description', 'defined')
+        | selectattr(
+            'description',
+            'in',
+            opnsense_firewall_rules
+            | map(attribute='description')
+            | list
+          )
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - matched_rows | length == opnsense_firewall_rules | length
+    fail_msg: >-
+      Expected {{ opnsense_firewall_rules | length }}
+      managed rules, found {{ matched_rows | length }}.
+  tags: [verify]
+
+- name: Assert firewall rule VLAN tags are integers
+  ansible.builtin.assert:
+    that:
+      - item.tag is integer
+    fail_msg: >-
+      Rule '{{ item.description }}' has an invalid VLAN tag.
+      Expected integer, got {{ item.tag | type_debug }}.
+  loop: "{{ opnsense_firewall_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  tags: [verify]
+
+- name: Assert each VLAN firewall rule has expected fields
+  vars:
+    vlan_iface: "{{ opnsense_vlan_iface_map[item.tag] }}"
+    vlan_aliases:
+      vlan_net: "{{ vlan_iface }}"
+      vlan_ip: "{{ vlan_iface }}ip"
+    expected_src: "{{ vlan_aliases.get(item.src, item.src) }}"
+    expected_dst: "{{ vlan_aliases.get(item.dst, item.dst) }}"
+    hits: >-
+      {{
+        opnsense_firewall_rules_result.json.rows | default([])
+        | selectattr('description', 'defined')
+        | selectattr('description', 'equalto', item.description)
+        | list
+      }}
+    row: "{{ hits | first | default({}) }}"
+
+  ansible.builtin.assert:
+    that:
+      - hits | length == 1
+      - (row.sequence | default(-1) | int) == (item.sequence | int)
+      - row.action | default('') == item.action
+      - row.interface | default('') == vlan_iface
+      - row.source_net | default('') == expected_src
+      - row.destination_net | default('') == expected_dst
+      - row.protocol | default('') == item.protocol
+      - >-
+        (row.destination_port | default('') | string)
+        == (item.dst_port | default('') | string)
+      - >-
+        (row.destination_not | default(false) | bool)
+        == (item.invert | default(false) | bool)
+      - >-
+        (row.log | default(false) | bool)
+        == (item.log | default(true) | bool)
+
+    fail_msg: >-
+      Firewall rule verification failed:
+      {{ item.description }} on {{ vlan_iface }}.
+      Actual API row: {{ row }}
+
+    success_msg: >-
+      Verified {{ item.description }} on {{ vlan_iface }}.
+
+  loop: "{{ opnsense_firewall_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  tags: [verify]
+
+
+# ======================== System Tunables ========================
+
+- name: Read configured system tunables
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/search_item?current=1&rowCount=-1"
+    method: GET
+  register: opnsense_live_tunables
+  tags: [verify]
+
+- name: Assert system tunables have expected values
+  vars:
+    hits: >-
+      {{
+        opnsense_live_tunables.json.rows
+        | selectattr('tunable', 'equalto', item.tunable)
+        | list
+      }}
+    row: "{{ hits | first | default({}) }}"
+  ansible.builtin.assert:
+    that:
+      - hits | length == 1
+      - (row.value | default('') | string) == (item.value | string)
+      - row.descr | default('') == item.descr
+    fail_msg: >-
+      System tunable verification failed:
+      {{ item.tunable }}.
+      Expected value={{ item.value }},
+      actual={{ row }}.
+    success_msg: >-
+      Verified {{ item.tunable }}={{ item.value }}.
+  loop: "{{ opnsense_tunables }}"
+  loop_control:
+    label: "{{ item.tunable }}"
+  tags: [verify]
+
+
+# ======================== WAN Protection ========================
+
+- name: Read configured WAN interface
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/get_item/wan"
+    method: GET
+  register: opnsense_live_wan
+  tags: [verify]
+
+- name: Assert WAN protection matches desired state
+  vars:
+    desired_state: "{{ opnsense_wan_block_private_bogons | bool | ternary('1', '0') }}"
+    wan: "{{ opnsense_live_wan.json.interface }}"
+  ansible.builtin.assert:
+    that:
+      - (wan.blockpriv | string) == (desired_state | string)
+      - (wan.blockbogons | string) == (desired_state | string)
+    fail_msg: >-
+      WAN protection verification failed:
+      expected={{ desired_state }},
+      blockpriv={{ wan.blockpriv }},
+      blockbogons={{ wan.blockbogons }}.
+    success_msg: >-
+      Verified WAN private and bogon network blocking:
+      {{ opnsense_wan_block_private_bogons | bool }}.
+  tags: [verify]
+
+- name: Check for pending interface configuration changes
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/assignment/pending"
+    method: GET
+  register: opnsense_pending_interfaces
+  tags: [verify]
+
+- name: Assert no pending interface configuration changes
+  ansible.builtin.assert:
+    that:
+      - opnsense_pending_interfaces.json.status == 'ok'
+    success_msg: "No pending interface configuration changes."
+    fail_msg: "OPNsense has pending interface configuration changes."
+  tags: [verify]

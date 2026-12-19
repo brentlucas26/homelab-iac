@@ -1,0 +1,23 @@
+---
+# tasks file for opnsense
+
+- name: Configure system tunables
+  ansible.builtin.import_tasks: tunables.yml
+
+- name: Create VLANs
+  ansible.builtin.import_tasks: vlans.yml
+
+- name: Configure WAN protection
+  ansible.builtin.import_tasks: wan.yml
+
+- name: Assign VLAN devices to interfaces
+  ansible.builtin.import_tasks: assignments.yml
+
+- name: Assign Dnsmasq DHCP ranges to VLANs
+  ansible.builtin.import_tasks: dhcp.yml
+
+- name: Configure Unbound
+  ansible.builtin.import_tasks: unbound.yml
+
+- name: Configure VLAN aliases and firewall rules
+  ansible.builtin.import_tasks: firewall.yml

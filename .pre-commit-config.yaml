@@ -31,6 +31,6 @@ repos:
     hooks:
       - id: ansible-lint
         name: ansible-lint
-        entry: ansible-lint
+        entry: env ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint
         language: system
         files: ^ansible/.*\.(yml|yaml)$

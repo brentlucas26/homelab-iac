@@ -1,0 +1,5 @@
+---
+opnsense_api_host: "10.10.10.1"
+opnsense_api_port: 443
+opnsense_lan_device: igb0
+opnsense_wan_device: igb3

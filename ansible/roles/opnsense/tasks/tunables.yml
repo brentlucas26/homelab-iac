@@ -1,0 +1,77 @@
+---
+# tasks/tunables.yml
+
+- name: Read existing system tunables
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/search_item?current=1&rowCount=-1"
+    method: GET
+  register: opnsense_existing_tunables
+
+- name: Assert no duplicate managed tunables
+  vars:
+    matches: >-
+      {{
+        opnsense_existing_tunables.json.rows
+        | selectattr('tunable', 'equalto', item.tunable)
+        | list
+      }}
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - matches | length <= 1
+    fail_msg: "Duplicate tunable found: {{ item.tunable }}"
+  loop: "{{ opnsense_tunables }}"
+  loop_control:
+    label: "{{ item.tunable }}"
+
+- name: Create missing system tunables
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/add_item"
+    method: POST
+    body_format: json
+    body:
+      sysctl:
+        tunable: "{{ item.tunable }}"
+        value: "{{ item.value }}"
+        descr: "{{ item.descr }}"
+  register: opnsense_tunable_create
+  failed_when: opnsense_tunable_create.json.result | default('') != 'saved'
+  changed_when: true
+  loop: "{{ opnsense_tunables }}"
+  loop_control:
+    label: "{{ item.tunable }}"
+  when: >-
+    item.tunable not in
+    (opnsense_existing_tunables.json.rows
+    | map(attribute='tunable') | list)
+  notify: Reconfigure system tunables
+
+- name: Update existing system tunables
+  vars:
+    current_row: >-
+      {{
+        opnsense_existing_tunables.json.rows
+        | selectattr('tunable', 'equalto', item.tunable)
+        | first | default({})
+      }}
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/core/tunables/set_item/{{ current_row.uuid }}"
+    method: POST
+    body_format: json
+    body:
+      sysctl:
+        tunable: "{{ item.tunable }}"
+        value: "{{ item.value }}"
+        descr: "{{ item.descr }}"
+  register: opnsense_tunable_update
+  failed_when: opnsense_tunable_update.json.result | default('') != 'saved'
+  changed_when: true
+  loop: "{{ opnsense_tunables }}"
+  loop_control:
+    label: "{{ item.tunable }}"
+  when:
+    - current_row | length > 0
+    - >-
+      current_row.value != item.value
+      or current_row.descr != item.descr
+  notify: Reconfigure system tunables

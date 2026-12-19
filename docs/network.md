@@ -1,6 +1,6 @@
 # Homelab Network Architecture
 
-This document defines the physical port map, **TP-Link TL-SG108E** 802.1Q VLAN switch plan, inter-VLAN firewall matrix, build-phase WAN migration, emergency anti-lockout plan, deterministic VMID-to-IP addressing rules, VPN egress policy, Unbound DNS architecture (`bloocus.us`), and OPNsense automation via `puzzle.opnsense`.
+This document defines the physical port map, **TP-Link TL-SG108E** 802.1Q VLAN switch plan, inter-VLAN firewall matrix, build-phase WAN migration, emergency anti-lockout plan, deterministic VMID-to-IP addressing rules, VPN egress policy, Unbound DNS architecture (`bloocus.us`), and OPNsense automation via `oxlorg.opnsense` (see [`ADR-004`](adr/004-opnsense-automation.md)).
 
 ---
 
@@ -24,10 +24,10 @@ OPNsense runs bare-metal on an **HP t740 Thin Client** (see [`ADR-002`](adr/002-
 
 | Interface | Hardware Port | Role | Mode | Subnet / VLANs Carried | Connected To |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`igb0`** | NIC Port 0 | **WAN** | Untagged (DHCP) | ISP Public IP *(Build phase: `192.168.1.0/24` behind Spectrum router)* | ISP Modem / ONT |
-| **`igb1`** | NIC Port 1 | **LAN Trunk** | Hybrid Trunk | `10` (MGMT — Untagged/Native), `20` (SERVICES), `30` (DMZ), `40` (HOME), `50` (IOT) | TP-Link TL-SG108E (`Port 1`) |
+| **`igb0`** | NIC Port 0 | **LAN Trunk** | Hybrid Trunk | `10` (MGMT — Untagged/Native), `20` (SERVICES), `30` (DMZ), `40` (HOME), `50` (IOT) | TP-Link TL-SG108E (`Port 1`) |
+| **`igb1`** | NIC Port 1 | Spare | Unassigned | — | Reserved |
 | **`igb2`** | NIC Port 2 | **Emergency / Anti-Lockout** | Untagged Access | `10.10.99.0/24` (`10.10.99.1` gateway + DHCP) | Direct laptop Ethernet cable (only when needed) |
-| **`igb3`** | NIC Port 3 | Spare | Unassigned | — | Reserved |
+| **`igb3`** | NIC Port 3 | **WAN** | Untagged (DHCP) | ISP Public IP *(Build phase: `192.168.1.0/24` behind Spectrum router)* | ISP Modem / ONT |
 
 ---
 
@@ -36,24 +36,24 @@ OPNsense runs bare-metal on an **HP t740 Thin Client** (see [`ADR-002`](adr/002-
 To avoid household internet downtime while building and verifying OPNsense, deployment happens in two phases:
 
 ### Phase A: Double-NAT Staging Behind Spectrum Router
-1. **Physical Wiring:** Connect HP t740 `igb0` (WAN) to a LAN port on the existing Spectrum router (`192.168.1.0/24`). Keep existing household devices on the Spectrum router while configuring the HP t740 and TL-SG108E switch.
-2. **Temporary WAN Setting:** On OPNsense **Interfaces -> [WAN]**, uncheck **Block private networks and loopback addresses** so `igb0` can receive a `192.168.1.x` DHCP lease and pass upstream traffic during testing.
+1. **Physical Wiring:** Connect HP t740 `igb3` (WAN) to a LAN port on the existing Spectrum router (`192.168.1.0/24`). Keep existing household devices on the Spectrum router while configuring the HP t740 and TL-SG108E switch.
+2. **Temporary WAN Setting:** On OPNsense **Interfaces -> [WAN]**, uncheck **Block private networks and loopback addresses** so `igb3` can receive a `192.168.1.x` DHCP lease and pass upstream traffic during testing.
 3. **Validation:** Test DHCP, DNS resolution, inter-VLAN isolation, `igb2` emergency recovery, and Proxmox trunking from a test client on VLAN `40` (`HOME`).
 
 ### Phase B: Direct Modem Cutover
 1. **Re-enable WAN Private Block:** In OPNsense **Interfaces -> [WAN]**, re-check **Block private networks and loopback addresses** and **Block bogon networks**.
-2. **Swap Physical Cable:** Power off the Spectrum modem/ONT, disconnect the Spectrum router, connect `igb0` directly to the modem/ONT Ethernet port, and power on the modem so `igb0` pulls the public WAN IP.
+2. **Swap Physical Cable:** Power off the Spectrum modem/ONT, disconnect the Spectrum router, connect `igb3` directly to the modem/ONT Ethernet port, and power on the modem so `igb3` pulls the public WAN IP.
 3. **Decommission:** Retire the Spectrum router and move the Wireless AP onto **TL-SG108E Port 5**.
 
 ---
 
 ## 4. Switch Port Plan (TP-Link TL-SG108E — 8-Port Easy Smart)
 
-All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. Because the TL-SG108E Easy Smart firmware permanently binds its own web management UI to **VLAN 1**, `MGMT` (`10.10.10.0/24`) is carried **untagged** between OPNsense `igb1` and TL-SG108E `Port 1` (VLAN `1` on the switch), while `20`–`50` are 802.1Q tagged.
+All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. Because the TL-SG108E Easy Smart firmware permanently binds its own web management UI to **VLAN 1**, `MGMT` (`10.10.10.0/24`) is carried **untagged** between OPNsense `igb0` and TL-SG108E `Port 1` (VLAN `1` on the switch), while `20`–`50` are 802.1Q tagged.
 
 | Switch Port | Connected Device | Port Mode | PVID (Untagged) | Tagged VLANs | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Port 1** | HP t740 (`igb1`) | **Trunk** | `1` (`MGMT` Native) | `20`, `30`, `40`, `50` | Router uplink: `MGMT` (`10.10.10.0/24`) untagged + VLANs `20`–`50` tagged |
+| **Port 1** | HP t740 (`igb0`) | **Trunk** | `1` (`MGMT` Native) | `20`, `30`, `40`, `50` | Router uplink: `MGMT` (`10.10.10.0/24`) untagged + VLANs `20`–`50` tagged |
 | **Port 2** | Proxmox VE Host (`homelab`) | **Trunk** | `1` (`MGMT` Native) | `20`, `30` | Host `vmbr0` management untagged on `MGMT`; bridges guests onto VLANs `20` & `30` |
 | **Port 3** | Proxmox Backup Server (`PBS`) | **Access** | `1` (`MGMT` Native) | None | Isolated to `MGMT` (`10.10.10.0/24`) only |
 | **Port 4** | Admin Workstation / PC | **Access** | `40` | None | Untagged VLAN `40` (HOME); permitted to reach `MGMT` (`10.10.10.0/24`) via firewall |
@@ -98,7 +98,7 @@ OPNsense enforces a **default-deny** policy on every interface. Rules are evalua
 
 ## 6. Emergency Anti-Lockout & Recovery Plan
 
-If a misconfigured firewall rule, VLAN tag change, or `puzzle.opnsense` automation run locks out `MGMT` (`10.10.10.1`) and `HOME` (`10.10.40.1`):
+If a misconfigured firewall rule, VLAN tag change, or `oxlorg.opnsense` automation run locks out `MGMT` (`10.10.10.1`) and `HOME` (`10.10.40.1`):
 
 1. **Primary Recovery — Dedicated Emergency Port (`igb2`):**
    * `igb2` is configured as an independent untagged interface (`10.10.99.1/24`) with its own DHCP server (`10.10.99.10`–`10.10.99.20`) and a permanent top-level firewall rule allowing `10.10.99.0/24` to `This Firewall` (`80`/`443`/`22`) and `MGMT`.
@@ -154,8 +154,9 @@ Guest IPs follow their Proxmox **VMID** so an address is never a lookup:
 | :--- | :--- | :--- |
 | `.1` | Default Gateway | OPNsense VLAN interface |
 | `.2 – .19` | Core Infrastructure | Switch (`10.10.10.2`), Proxmox host, PBS, reverse proxy |
-| `.20 – .99` | DHCP Pool | Dynamic client leases (HOME / IOT) |
+| `.20 – .99` | Reserved / Static Hosts | Non-VMID static assignments |
 | `.100 – .199` | Proxmox Guests | Deterministic VMID mapping (`X00`–`X99` -> `.100`–`.199`) |
+| `.200 – .249` | DHCP Pool | Dnsmasq dynamic client leases (`LAN` and VLANs `20`–`50`) |
 
 ---
 
@@ -166,12 +167,12 @@ Guest IPs follow their Proxmox **VMID** so an address is never a lookup:
 
 ---
 
-## 10. OPNsense Configuration Management (`puzzle.opnsense`)
+## 10. OPNsense Configuration Management (`oxlorg.opnsense`)
 
-OPNsense firewall aliases, firewall rules, NAT port forwards, and Unbound host overrides are managed declaratively via Ansible using the **`puzzle.opnsense`** collection (declared in `ansible/requirements.yml`):
+OPNsense VLANs, interfaces, Dnsmasq DHCP pools, firewall aliases, firewall rules, NAT port forwards, and Unbound host overrides are managed declaratively via Ansible using the **`oxlorg.opnsense`** collection (declared in `ansible/requirements.yml`; see [`ADR-004`](adr/004-opnsense-automation.md) and [`ADR-005`](adr/005-dnsmasq-dhcp-server.md)):
 
-* **API Authentication:** Uses a dedicated OPNsense API key + secret stored in `secrets/secrets.sops.yml` and loaded on demand via `community.sops.load_vars` (`no_log: true`).
-* **Backup Strategy:** Day-to-day firewall, NAT, and DNS changes live in Git via `oxlorg.opnsense` for clean YAML diffs; periodic encrypted `config.xml` snapshots are stored off-repo (Vaultwarden / secured USB) solely for cold-metal recovery.
+* **API Authentication:** Uses per-host OPNsense API credentials stored in `secrets/opnsense.sops.yml` and loaded on demand via `community.sops.load_vars` (`no_log: true`).
+* **Backup Strategy:** Day-to-day configuration changes live in Git via `oxlorg.opnsense` for clean YAML diffs; periodic encrypted `config.xml` snapshots are stored off-repo (Vaultwarden / secured USB) solely for cold-metal recovery.
 * **Safety Guardrails:**
   * Emergency interface **`igb2` (`10.10.99.0/24`)** rules are excluded from automated deletion/purging so Ansible runs cannot sever recovery access.
   * Changes are validated with `--check --diff` before applying against `opnsense.mgmt.bloocus.us`.
