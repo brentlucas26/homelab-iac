@@ -54,9 +54,29 @@ Repeat for zero changes. Append `--tags verify` for read-only verification.
 At cutover, move the modem to igb3, confirm public WAN and HOME internet, then
 set `opnsense_legacy_enabled: true` in the OPNsense group vars and rerun.
 This changes the gateway, enables reservations and turns on WAN private/bogon blocking.
-Only recreate confirmed inbound forwards manually. Move nic0 to an untagged
-VLAN 60 access port with PVID 60. Check leases, DNS, HOME admin access,
+Move nic0 to an untagged VLAN 60 access port with PVID 60. Check leases, DNS, HOME admin access,
 Plex, tunnel origins, VPN kill switch and inter-VLAN isolation. Avoid a host reboot.
+
+### WAN port forwards
+
+After cutover, confirm both targets in the LEGACY leases. Crafty was stopped
+when inventoried. Verify CT 123 still owns `192.168.1.12` and the Minecraft
+server is listening on TCP 25566 before enabling its forward.
+
+In OPNsense under **Firewall > NAT > Port Forward**, add these IPv4 rules
+manually. Select WAN as the interface, WAN address as the destination and
+any source port. Create an associated firewall rule for each forward and
+apply the changes.
+
+| Service | WAN protocol and port | Redirect target | Target port |
+| --- | --- | --- | --- |
+| Minecraft (Crafty, CT 123) | TCP 25566 | 192.168.1.12 | 25566 |
+| Plex (CT 116) | TCP 32400 | 192.168.1.111 | 32400 |
+
+Confirm the DNS-only record for `minecraft.bloocus.us` points to the current
+public WAN IP. Set the manual public port in Plex Remote Access to `32400`.
+From outside the home network, join `minecraft.bloocus.us:25566` and verify
+Plex reports full remote access and plays a direct stream without Relay.
 
 ### Plex and isolation checks
 
@@ -70,4 +90,4 @@ and `10.10.10.1:443` remain blocked.
 Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.
 Restore Proxmox and WAN cabling, then set the flag false and apply again.
 This restores the placeholder and removes managed leases by CT description.
-Verify HOME, tunnel health and guest addresses. Remove any manual cutover forwards.
+Verify HOME, tunnel health and guest addresses. Remove both manual WAN forwards and their associated firewall rules.

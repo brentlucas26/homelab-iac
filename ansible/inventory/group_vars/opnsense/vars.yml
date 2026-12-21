@@ -361,6 +361,6 @@ opnsense_tunables:
     value: "1"
     descr: "t740 hangs probing uart1 at boot"
 
-opnsense_legacy_enabled: false
+opnsense_legacy_enabled: true
 opnsense_legacy_cidr: "{{ '192.168.1.1/24' if opnsense_legacy_enabled else '192.168.60.1/24' }}"
 opnsense_wan_block_private_bogons: "{{ opnsense_legacy_enabled }}"
