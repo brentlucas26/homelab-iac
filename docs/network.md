@@ -41,23 +41,23 @@ See the [t740 checks](runbooks/t740.md) for the desktop port and Xbox outbound N
 
 ---
 
-## 4. Switch Port Plan (TP-Link TL-SG108E — 8-Port Easy Smart)
+## 4. Current Switch Port Map (TP-Link TL-SG108E — 8-Port Easy Smart)
 
 All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. Because the TL-SG108E Easy Smart firmware permanently binds its own web management UI to **VLAN 1**, `MGMT` (`10.10.10.0/24`) is carried **untagged** between OPNsense `igb0` and TL-SG108E `Port 1` (VLAN `1` on the switch), while VLANs 20, 30, 40, 50 and 60 are 802.1Q tagged.
 
 | Switch Port | Connected Device | Port Mode | PVID (Untagged) | Tagged VLANs | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Port 1** | HP t740 (`igb0`) | Trunk | 1 | 20, 30, 40, 50, 60 | Native MGMT |
-| **Port 2** | Desktop | Access | 40 | None | HOME untagged only, remove VLAN 1 |
+| **Port 2** | Desktop | Unconfirmed | Unconfirmed | Unconfirmed | [Set untagged HOME and PVID 40](runbooks/t740.md#desktop-on-port-2) (pending) |
 | **Port 3** | Proxmox (`nic0`) | Access | 60 | None | LEGACY untagged only, vmbr0 has no guest tags |
 | **Port 4** | Xbox | Access | 50 | None | IOT untagged only, `10.10.50.224` |
 | **Port 5** | Wireless Access Point (AP) | **Trunk** | `1` (`MGMT` Native) | `40`, `50` | AP management untagged on `MGMT`; Main SSID -> `40`, IoT/Guest SSID -> `50` |
-| **Port 6** | Living Room / TV | **Access** | `40` | None | Untagged VLAN `40` (HOME) |
-| **Port 7** | Smart Home Hub / IoT Bridge | **Access** | `50` | None | Untagged VLAN `50` (IOT) |
-| **Port 8** | Spare / Lab Bench | **Access** | `40` | None | Untagged VLAN `40` (HOME) safe default |
+| **Port 6** | Unused | Access | 1 | None | Untagged MGMT |
+| **Port 7** | Unused | Access | 1 | None | Untagged MGMT |
+| **Port 8** | Spare / Lab Bench | Access | 50 | None | Untagged IOT |
 
 ### Switch & AP Isolation Notes
-* **Switch Management IP:** Static IP `10.10.10.2/24` (Gateway `10.10.10.1`). Only Ports `1` and `5` are members of untagged VLAN `1` (`MGMT`).
+* **Switch Management IP:** Static IP `10.10.10.3/24` (Gateway `10.10.10.1`). Untagged VLAN 1 (MGMT) members are ports 1, 5, 6 and 7.
 * **Wireless Client Isolation:** Intra-VLAN client isolation for `IOT` (`50`) is enforced directly on the **Wireless Access Point's IoT/Guest SSID** (Layer 2 wireless isolation), not on OPNsense, since Layer 2 traffic on the same VLAN never hits the router.
 
 ---
@@ -154,7 +154,7 @@ After leaving LEGACY, guest IPs follow their Proxmox **VMID** so an address is n
 | Host Octet Range | Allocation | Notes |
 | :--- | :--- | :--- |
 | `.1` | Default Gateway | OPNsense VLAN interface |
-| `.2 – .19` | Core Infrastructure | Switch (`10.10.10.2`), Proxmox host, PBS, reverse proxy |
+| `.2 – .19` | Core Infrastructure | Switch (`10.10.10.3`), Proxmox host, PBS, reverse proxy |
 | `.20 – .99` | Reserved / Static Hosts | Non-VMID static assignments |
 | `.100 – .199` | Proxmox Guests | Deterministic VMID mapping (`X00`–`X99` -> `.100`–`.199`) |
 | `.200 – .249` | DHCP Pool | Dnsmasq dynamic client leases (`LAN` and VLANs `20`–`50`) |
