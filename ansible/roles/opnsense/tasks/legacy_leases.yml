@@ -1,6 +1,7 @@
 ---
 - name: Reconcile LEGACY reservations by stable CT description
   oxlorg.opnsense.dnsmasq_host:
+    firewall: "{{ opnsense_api_host }}"
     description: "ANSIBLE LEGACY CT {{ item.vmid }}"
     hardware_addr: "{{ [item.mac] if opnsense_legacy_enabled else omit }}"
     ip: "{{ [item.ip] if opnsense_legacy_enabled else omit }}"

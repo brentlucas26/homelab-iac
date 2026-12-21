@@ -54,3 +54,13 @@
   oxlorg.opnsense.reload:
     firewall: "{{ opnsense_api_host }}"
     target: "unbound"
+
+- name: Reload destination NAT
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: nat_destination
+
+- name: Reload source NAT
+  oxlorg.opnsense.reload:
+    firewall: "{{ opnsense_api_host }}"
+    target: nat_source

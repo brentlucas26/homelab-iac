@@ -1,6 +1,6 @@
 # LEGACY migration
 
-Run from the WSL checkout under `ansible/`. The inventory defaults to staging.
+Run from the WSL checkout under `ansible/`. The inventory now targets the public WAN and live LEGACY subnet.
 VLAN 60 uses the discovered OPT identifier on igb0. Expect opt5 on the t740.
 The gateway is 192.168.60.1/24 during staging and 192.168.1.1/24 after cutover.
 Both use .50 through .75 for dynamic leases. PLEX_HOST tracks .111 on the active subnet.
@@ -11,7 +11,7 @@ Both use .50 through .75 for dynamic leases. PLEX_HOST tracks .111 on the active
    Confirm automatic outbound NAT and check that the dynamic pool is free.
 2. Complete `inventory/group_vars/opnsense/legacy.yml` against Spectrum and the
    following read-only Proxmox command. Include stopped guests. Confirm CT 106
-   uses its WAN MAC. Resolve CT 125 or remove it if retired. Leave static
+   uses its WAN MAC. Leave static
    .151 out. Keep VMIDs stable for rollback.
    ```sh
    for id in $(pct list | awk 'NR>1 {print $1}'); do
@@ -54,7 +54,7 @@ Repeat for zero changes. Append `--tags verify` for read-only verification.
 At cutover, move the modem to igb3, confirm public WAN and HOME internet, then
 set `opnsense_legacy_enabled: true` in the OPNsense group vars and rerun.
 This changes the gateway, enables reservations and turns on WAN private/bogon blocking.
-Move nic0 to an untagged VLAN 60 access port with PVID 60. Check leases, DNS, HOME admin access,
+Move nic0 to switch port 3, untagged VLAN 60 with PVID 60. Check leases, DNS, HOME admin access,
 Plex, tunnel origins, VPN kill switch and inter-VLAN isolation. Avoid a host reboot.
 
 ### WAN port forwards
@@ -63,10 +63,17 @@ After cutover, confirm both targets in the LEGACY leases. Crafty was stopped
 when inventoried. Verify CT 123 still owns `192.168.1.12` and the Minecraft
 server is listening on TCP 25566 before enabling its forward.
 
-In OPNsense under **Firewall > NAT > Port Forward**, add these IPv4 rules
-manually. Select WAN as the interface, WAN address as the destination and
-any source port. Create an associated firewall rule for each forward and
-apply the changes.
+The data in `opnsense_port_forwards` resolves each target from its CT reservation.
+The role leaves existing GUI rules alone while `opnsense_manage_port_forwards`
+is false. To transfer ownership, export a backup and inspect WAN destination NAT.
+Rename matching rules to `ANSIBLE WAN Minecraft` and `ANSIBLE WAN Plex` so
+the module can match by description. Check that each appears exactly once
+in the destination NAT API. Resolve any conflicting entries before applying.
+
+Enable `opnsense_manage_port_forwards`, run the playbook above with
+`--tags verify --check` to detect differences, then apply and verify again.
+Expect one redirect and one associated pass rule per service. Verify the
+destination is WAN address and no broader manual pass remains.
 
 | Service | WAN protocol and port | Redirect target | Target port |
 | --- | --- | --- | --- |
@@ -90,4 +97,6 @@ and `10.10.10.1:443` remain blocked.
 Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.
 Restore Proxmox and WAN cabling, then set the flag false and apply again.
 This restores the placeholder and removes managed leases by CT description.
-Verify HOME, tunnel health and guest addresses. Remove both manual WAN forwards and their associated firewall rules.
+Keep forward management on during rollback so the role removes its redirects
+when LEGACY is false. Remove any remaining manual forwards and associated
+pass rules. Verify HOME, tunnel health and guest addresses.

@@ -44,3 +44,21 @@
   loop: "{{ opnsense_legacy_guests }}"
   loop_control:
     label: "{{ item.host }}"
+
+- name: Validate WAN forward keys and reservation targets
+  ansible.builtin.assert:
+    that:
+      - opnsense_port_forwards | map(attribute='port') | unique | length == opnsense_port_forwards | length
+      - opnsense_port_forwards | map(attribute='description') | unique | length == opnsense_port_forwards | length
+      - 1 <= item.port <= 65535
+      - opnsense_legacy_guests | selectattr('vmid', 'equalto', item.vmid) | list | length == 1
+  loop: "{{ opnsense_port_forwards }}"
+  loop_control:
+    label: "{{ item.description }}"
+
+- name: Require a single IoT address for Xbox outbound NAT
+  ansible.builtin.assert:
+    that:
+      - opnsense_xbox_static_port in ['unmanaged', 'present', 'absent']
+      - opnsense_xbox_ip is match('^10[.]10[.]50[.][1-9][0-9]{0,2}$')
+      - 1 < (opnsense_xbox_ip.split('.') | last | int) < 255

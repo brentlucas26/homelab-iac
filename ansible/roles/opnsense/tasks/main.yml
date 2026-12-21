@@ -6,6 +6,8 @@
 - name: Check live WAN before activating LEGACY
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
+    method: GET
+  check_mode: false
   register: opnsense_preflight_interfaces
   when: opnsense_legacy_enabled
 
@@ -36,7 +38,30 @@
   ansible.builtin.import_tasks: dhcp.yml
 
 - name: Configure Unbound
-  ansible.builtin.import_tasks: unbound.yml
+  notify: Reload Unbound
+  block:
+    - name: Apply resolver settings
+      ansible.builtin.import_tasks: unbound.yml
+
+- name: Configure Unbound blocklists
+  notify: Apply Unbound DNSBL
+  block:
+    - name: Apply blocklists
+      ansible.builtin.import_tasks: dnsbl.yml
 
 - name: Configure VLAN aliases and firewall rules
   ansible.builtin.import_tasks: firewall.yml
+
+- name: Apply managed WAN forwards
+  when: opnsense_manage_port_forwards
+  notify: Reload destination NAT
+  block:
+    - name: Reconcile destination rules
+      ansible.builtin.import_tasks: forwards.yml
+
+- name: Manage console outbound NAT
+  when: opnsense_xbox_static_port != 'unmanaged'
+  notify: Reload source NAT
+  block:
+    - name: Apply console rule
+      ansible.builtin.import_tasks: xbox.yml

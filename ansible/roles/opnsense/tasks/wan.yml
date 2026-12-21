@@ -5,6 +5,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/get_item/wan"
     method: GET
+  check_mode: false
   register: opnsense_wan_current
 
 - name: Configure WAN private and bogon network blocking

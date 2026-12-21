@@ -20,26 +20,7 @@
     register_system_records: "{{ opnsense_unbound_general.register_system_records }}"
     register_dhcp_static_mappings: "{{ opnsense_unbound_general.register_dhcp_static_mappings }}"
     reload: false
-  notify: Reload Unbound
-
-- name: Configure Unbound DNSBL
-  oxlorg.opnsense.unbound_dnsbl:
-    firewall: "{{ opnsense_api_host }}"
-    name: "{{ item.description }}"
-    enabled: "{{ item.enabled }}"
-    providers: "{{ item.providers }}"
-    download_urls: "{{ item.download_urls }}"
-    domains_allow: "{{ item.domains_allow }}"
-    domains_block: "{{ item.domains_block }}"
-    wildcard_domains_block: "{{ item.wildcard_domains_block }}"
-    source_networks: "{{ item.source_networks }}"
-    nxdomain: "{{ item.nxdomain }}"
-    cache_ttl: "{{ item.cache_ttl }}"
-    reload: false
-  loop: "{{ opnsense_unbound_dnsbl }}"
-  loop_control:
-    label: "{{ item.description }}"
-  notify: Apply Unbound DNSBL
+  register: opnsense_resolver
 
 - name: Configure Unbound Domain Forwarders
   oxlorg.opnsense.unbound_forward:
@@ -55,4 +36,4 @@
   loop: "{{ opnsense_unbound_forwards }}"
   loop_control:
     label: "{{ item.description }}"
-  notify: Reload Unbound
+  register: opnsense_domain_forwarders

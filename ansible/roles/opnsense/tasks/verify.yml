@@ -4,6 +4,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
     method: GET
+  check_mode: false
   register: opnsense_live_interfaces
   tags: [verify]
 
@@ -29,6 +30,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/dnsmasq/settings/search_range"
     method: GET
+  check_mode: false
   register: opnsense_dnsmasq_ranges
   tags: [verify]
 
@@ -117,6 +119,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/firewall/filter/search_rule?current=1&rowCount=-1"
     method: GET
+  check_mode: false
   register: opnsense_firewall_rules_result
   tags: [verify]
 
@@ -212,6 +215,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/core/tunables/search_item?current=1&rowCount=-1"
     method: GET
+  check_mode: false
   register: opnsense_live_tunables
   tags: [verify]
 
@@ -248,6 +252,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/get_item/wan"
     method: GET
+  check_mode: false
   register: opnsense_live_wan
   tags: [verify]
 
@@ -273,6 +278,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/pending"
     method: GET
+  check_mode: false
   register: opnsense_pending_interfaces
   tags: [verify]
 
@@ -283,3 +289,43 @@
     success_msg: "No pending interface configuration changes."
     fail_msg: "OPNsense has pending interface configuration changes."
   tags: [verify]
+
+- name: Check resolver and forwarding configuration without applying changes
+  tags: [verify]
+  block:
+    - name: Compare Unbound settings and domain forwarders
+      ansible.builtin.import_tasks: unbound.yml
+      check_mode: true
+
+    - name: Compare Unbound DNS blocklists
+      ansible.builtin.import_tasks: dnsbl.yml
+      check_mode: true
+
+    - name: Assert Unbound matches inventory
+      ansible.builtin.assert:
+        that:
+          - opnsense_resolver is not changed
+          - opnsense_domain_forwarders is not changed
+          - opnsense_blocklists is not changed
+
+    - name: Compare managed WAN forwards
+      ansible.builtin.import_tasks: forwards.yml
+      check_mode: true
+      when: opnsense_manage_port_forwards
+
+    - name: Assert WAN forwards match inventory
+      ansible.builtin.assert:
+        that: opnsense_dnat is not changed
+      when: opnsense_manage_port_forwards
+
+- name: Verify Xbox outbound NAT
+  tags: [verify]
+  when: opnsense_xbox_static_port != 'unmanaged'
+  block:
+    - name: Compare console NAT without applying changes
+      ansible.builtin.import_tasks: xbox.yml
+      check_mode: true
+
+    - name: Assert console rule matches inventory
+      ansible.builtin.assert:
+        that: opnsense_xbox_nat is not changed

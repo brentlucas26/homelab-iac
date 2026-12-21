@@ -5,6 +5,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/core/tunables/search_item?current=1&rowCount=-1"
     method: GET
+  check_mode: false
   register: opnsense_existing_tunables
 
 - name: Assert no duplicate managed tunables

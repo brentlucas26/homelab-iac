@@ -11,6 +11,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/search_item"
     method: GET
+  check_mode: false
   register: opnsense_existing_assignments
   tags: [verify]
 
@@ -54,6 +55,7 @@
   ansible.builtin.uri:
     url: "{{ opnsense_api_url }}/interfaces/assignment/search_item"
     method: GET
+  check_mode: false
   register: opnsense_refreshed_assignments
   tags: [verify]
 

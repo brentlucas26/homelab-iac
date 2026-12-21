@@ -1,0 +1,97 @@
+"""Run selected production role tasks against fixtures without a firewall."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+TASKS = ROOT / "roles/opnsense/tasks"
+
+
+def read(path):
+    return yaml.safe_load(path.read_text())
+
+
+class Verification(unittest.TestCase):
+    def run_play(self, tasks, variables, failure=None):
+        play = dict(hosts="localhost", gather_facts=False, vars=variables, tasks=tasks)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fixture.yml"
+            path.write_text(yaml.safe_dump([play]))
+            result = subprocess.run(
+                ["ansible-playbook", "-i", "localhost,", "--check", str(path)],
+                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            )
+        self.assertEqual(result.returncode, 2 if failure else 0, result.stdout)
+        if failure:
+            self.assertIn(failure, result.stdout)
+
+    def test_tunables(self):
+        task = next(t for t in read(TASKS / "verify.yml")
+                    if t.get("name") == "Assert system tunables have expected values")
+        expected = read(ROOT / "inventory/group_vars/opnsense/vars.yml")["opnsense_tunables"]
+        for override in ({}, {"value": "0"}, {"descr": "drift"}):
+            with self.subTest(override=override):
+                rows = [dict(expected[0], **override), *expected[1:]]
+                self.run_play([task], dict(opnsense_tunables=expected,
+                                          opnsense_live_tunables=dict(json=dict(rows=rows))),
+                              "System tunable verification failed" if override else None)
+
+    def test_read_only_requests(self):
+        for path in TASKS.glob("*.yml"):
+            for task in read(path):
+                if "ansible.builtin.uri" in task:
+                    method = task["ansible.builtin.uri"].get("method", "GET")
+                    self.assertEqual(task.get("check_mode") is False, method == "GET", task["name"])
+
+    def test_nat_targets(self):
+        inventory = ROOT / "inventory/group_vars/opnsense"
+        variables = dict(read(inventory / "vars.yml"), **read(inventory / "legacy.yml"))
+        variables["opnsense_xbox_static_port"] = "present"
+        tasks = []
+        for filename, module, checks in [
+            ("forwards", "nat_destination", [
+                "rule.target == {25566: '192.168.1.12', 32400: '192.168.1.111'}[item.port]",
+                "rule.destination_net == 'wanip'", "rule.protocol == 'TCP'",
+                "rule.local_port == rule.destination_port == item.port",
+                "rule.state == ('present' if opnsense_legacy_enabled else 'absent')",
+            ]),
+            ("xbox", "nat_source", [
+                "rule.source_net == '10.10.50.224/32'", "rule.interface == 'wan'",
+                "rule.static_port", "rule.protocol == 'UDP'", "rule.state == 'present'",
+            ]),
+        ]:
+            task = read(TASKS / (filename + ".yml"))[0]
+            task["vars"] = {"rule": task.pop("oxlorg.opnsense." + module)}
+            task["ansible.builtin.assert"] = {"that": checks}
+            tasks.append(task)
+        for enabled in (True, False):
+            self.run_play(tasks, dict(variables, opnsense_legacy_enabled=enabled))
+
+    def test_drift(self):
+        block = next(t["block"] for t in read(TASKS / "verify.yml")
+                     if t["name"].startswith("Check resolver"))
+        tasks = []
+        for task in block:
+            if "ansible.builtin.import_tasks" not in task:
+                tasks.append(task)
+                continue
+            self.assertTrue(task["check_mode"])
+            self.assertNotIn("notify", task)
+            for change in read(TASKS / task["ansible.builtin.import_tasks"]):
+                self.assertNotIn("notify", change)
+                key = change["register"]
+                tasks.append({"ansible.builtin.debug": {"msg": key}, "register": key,
+                              "changed_when": "drift == " + repr(key)})
+        for drift in ("", "opnsense_resolver", "opnsense_blocklists",
+                      "opnsense_domain_forwarders", "opnsense_dnat"):
+            with self.subTest(drift=drift):
+                self.run_play(tasks, dict(drift=drift, opnsense_manage_port_forwards=True),
+                              drift + " is not changed" if drift else None)
+
+
+if __name__ == "__main__":
+    unittest.main()
