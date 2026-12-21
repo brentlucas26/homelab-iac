@@ -16,6 +16,7 @@
     associated_rule: rule
     enabled: true
     state: "{{ 'present' if opnsense_legacy_enabled else 'absent' }}"
+    log: false
     reload: false
   loop: "{{ opnsense_port_forwards }}"
   loop_control:

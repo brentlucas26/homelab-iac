@@ -352,6 +352,14 @@ opnsense_dhcp_reservations:
     local: false
     ignore: false
 
+  - description: "ANSIBLE XBOX"
+    hardware_addr: ["cc:76:45:b8:64:cb"]
+    ip: ["10.10.50.224"]
+    host: "BrentXBOX"
+    domain: "home.bloocus.us"
+    local: false
+    ignore: false
+
 opnsense_tunables:
   - tunable: "hint.uart.0.disabled"
     value: "1"
@@ -365,10 +373,10 @@ opnsense_legacy_enabled: true
 opnsense_legacy_cidr: "{{ '192.168.1.1/24' if opnsense_legacy_enabled else '192.168.60.1/24' }}"
 opnsense_wan_block_private_bogons: "{{ opnsense_legacy_enabled }}"
 
-opnsense_manage_port_forwards: false
+opnsense_manage_port_forwards: true
 opnsense_port_forwards:
   - {description: "ANSIBLE WAN Minecraft", sequence: 100, vmid: 123, port: 25566}
   - {description: "ANSIBLE WAN Plex", sequence: 110, vmid: 116, port: 32400}
 
 opnsense_xbox_ip: "10.10.50.224"
-opnsense_xbox_static_port: unmanaged
+opnsense_xbox_static_port: present
