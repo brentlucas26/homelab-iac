@@ -1,0 +1,9 @@
+---
+- name: Check LEGACY inventory without contacting OPNsense
+  hosts: opnsense
+  gather_facts: false
+  tasks:
+    - name: Run migration preflight
+      ansible.builtin.import_role:
+        name: opnsense
+        tasks_from: legacy

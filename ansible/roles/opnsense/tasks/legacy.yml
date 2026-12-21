@@ -1,0 +1,46 @@
+---
+- name: Check LEGACY mode and pool
+  vars:
+    legacy: "{{ opnsense_vlans | selectattr('tag', 'equalto', 60) | first }}"
+  ansible.builtin.assert:
+    that:
+      - opnsense_legacy_enabled is boolean
+      - legacy.cidr == ('192.168.1.1/24' if opnsense_legacy_enabled else '192.168.60.1/24')
+      - opnsense_wan_block_private_bogons == opnsense_legacy_enabled
+      - 1 < legacy.dhcp.start_host <= legacy.dhcp.end_host < 255
+      - legacy.dhcp.end_host < 151 or legacy.dhcp.start_host > 151
+      - opnsense_legacy_guests | selectattr('vmid', 'equalto', 106) | map(attribute='ip') | list == ['192.168.1.150']
+      - opnsense_legacy_guests | selectattr('vmid', 'equalto', 116) | map(attribute='ip') | list == ['192.168.1.111']
+
+- name: Reject duplicate reservation addresses and identifiers
+  vars:
+    ips: >-
+      {{ (opnsense_dhcp_reservations | map(attribute='ip') | flatten)
+         + (opnsense_legacy_guests | map(attribute='ip') | reject('equalto', '') | list) }}
+    macs: >-
+      {{ (opnsense_dhcp_reservations | map(attribute='hardware_addr') | flatten)
+         + (opnsense_legacy_guests | map(attribute='mac') | reject('equalto', '') | list) }}
+  ansible.builtin.assert:
+    that:
+      - ips | unique | length == ips | length
+      - macs | unique | length == macs | length
+      - opnsense_legacy_guests | map(attribute='vmid') | unique | length == opnsense_legacy_guests | length
+
+- name: Validate planned leases against the final subnet and dynamic pool
+  vars:
+    pool: "{{ (opnsense_vlans | selectattr('tag', 'equalto', 60) | first).dhcp }}"
+    octet: "{{ item.ip.split('.') | last | int }}"
+  ansible.builtin.assert:
+    quiet: true
+    that:
+      - not opnsense_legacy_enabled or (item.ip != '' and item.mac != '')
+      - item.mac == '' or item.mac is match('^[0-9a-fA-F][02468aAcCeE](:[0-9a-fA-F]{2}){5}$')
+      - item.mac != '00:00:00:00:00:00'
+      - item.ip == '' or item.ip == ('192.168.1.' ~ octet)
+      - item.ip == '' or (1 < octet < 255 and octet != 151)
+      - item.ip == '' or octet < pool.start_host or octet > pool.end_host
+      - not opnsense_legacy_enabled or (item.ip | ansible.utils.ipaddr(opnsense_legacy_cidr | ansible.utils.ipaddr('network/prefix'))) != false
+    fail_msg: "Check the Spectrum IP and vmbr0 MAC for CT {{ item.vmid }} ({{ item.host }})."
+  loop: "{{ opnsense_legacy_guests }}"
+  loop_control:
+    label: "{{ item.host }}"

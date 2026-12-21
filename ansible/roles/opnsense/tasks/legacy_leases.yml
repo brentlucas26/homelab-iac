@@ -1,0 +1,16 @@
+---
+- name: Reconcile LEGACY reservations by stable CT description
+  oxlorg.opnsense.dnsmasq_host:
+    firewall: "{{ opnsense_api_host }}"
+    description: "ANSIBLE LEGACY CT {{ item.vmid }}"
+    hardware_addr: "{{ [item.mac] if opnsense_legacy_enabled else omit }}"
+    ip: "{{ [item.ip] if opnsense_legacy_enabled else omit }}"
+    host: "{{ item.host }}"
+    domain: home.bloocus.us
+    state: "{{ 'present' if opnsense_legacy_enabled else 'absent' }}"
+    reload: false
+  loop: "{{ opnsense_legacy_guests }}"
+  loop_control:
+    label: "{{ item.host }}"
+  register: opnsense_legacy_leases
+  notify: Apply Dnsmasq configuration

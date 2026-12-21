@@ -1,5 +1,24 @@
 ---
-# tasks file for opnsense
+- name: Validate migration before making changes
+  ansible.builtin.import_tasks: legacy.yml
+  tags: [verify]
+
+- name: Check live WAN before activating LEGACY
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
+  register: opnsense_preflight_interfaces
+  when: opnsense_legacy_enabled
+
+- name: Require a public WAN before reclaiming the Spectrum subnet
+  vars:
+    wan: "{{ opnsense_preflight_interfaces.json.rows | selectattr('identifier', 'equalto', 'wan') | first }}"
+  ansible.builtin.assert:
+    that:
+      - wan.status == 'up'
+      - wan.addr4 | ansible.utils.ipv4('address') != false
+      - (wan.addr4 | ansible.utils.ipv4('address') | ansible.utils.ipaddr('public')) != false
+    fail_msg: "Check the modem and WAN lease before enabling LEGACY."
+  when: opnsense_legacy_enabled
 
 - name: Configure system tunables
   ansible.builtin.import_tasks: tunables.yml

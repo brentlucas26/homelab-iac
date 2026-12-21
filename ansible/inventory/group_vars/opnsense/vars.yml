@@ -50,8 +50,22 @@ opnsense_vlans:
       start_host: 200
       end_host: 249
     description: "VLAN for IoT devices"
+  - name: "LEGACY"
+    tag: 60
+    cidr: "{{ opnsense_legacy_cidr }}"
+    dhcp:
+      start_host: 50
+      end_host: 75
+    description: "Temporary Proxmox migration network"
+
 # ======================== OPNsense Aliases ========================
 opnsense_aliases:
+  - name: "PLEX_HOST"
+    type: "host"
+    content:
+      - "{{ opnsense_legacy_cidr | ansible.utils.nthhost(111) }}"
+    description: "Plex on LEGACY"
+
   - name: "RFC1918"
     type: "network"
     content:
@@ -145,6 +159,15 @@ opnsense_firewall_rules:
     log: true
 
   - tag: 40
+    description: "ANSIBLE HOME Allow admin access to LEGACY"
+    sequence: 85
+    action: "pass"
+    protocol: "any"
+    src: "HOME_ADMIN_HOSTS"
+    dst: "legacy_net"
+    log: true
+
+  - tag: 40
     description: "ANSIBLE HOME Allow admin access to MGMT"
     sequence: 90
     action: "pass"
@@ -152,6 +175,16 @@ opnsense_firewall_rules:
     src: "HOME_ADMIN_HOSTS"
     dst: "lan"
     log: true
+
+  - tag: 40
+    description: "ANSIBLE HOME Allow Plex streaming"
+    sequence: 95
+    action: "pass"
+    protocol: "TCP"
+    src: "vlan_net"
+    dst: "PLEX_HOST"
+    dst_port: "32400"
+    log: false
 
   - tag: 40
     description: "ANSIBLE HOME Allow DNS to HOME gateway"
@@ -205,6 +238,36 @@ opnsense_firewall_rules:
 
   - tag: 50
     description: "ANSIBLE IOT Allow non-RFC1918 WAN"
+    sequence: 120
+    action: "pass"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "RFC1918"
+    invert: true
+    log: false
+
+# ======================== VLAN 60 - LEGACY ========================
+  - tag: 60
+    description: "ANSIBLE LEGACY Allow DNS to LEGACY gateway"
+    sequence: 100
+    action: "pass"
+    protocol: "TCP/UDP"
+    src: "vlan_net"
+    dst: "vlan_ip"
+    dst_port: "53"
+    log: false
+
+  - tag: 60
+    description: "ANSIBLE LEGACY Block firewall self"
+    sequence: 110
+    action: "block"
+    protocol: "any"
+    src: "vlan_net"
+    dst: "(self)"
+    log: true
+
+  - tag: 60
+    description: "ANSIBLE LEGACY Allow non-RFC1918 WAN"
     sequence: 120
     action: "pass"
     protocol: "any"
@@ -288,4 +351,6 @@ opnsense_tunables:
     value: "1"
     descr: "t740 hangs probing uart1 at boot"
 
-opnsense_wan_block_private_bogons: false
+opnsense_legacy_enabled: false
+opnsense_legacy_cidr: "{{ '192.168.1.1/24' if opnsense_legacy_enabled else '192.168.60.1/24' }}"
+opnsense_wan_block_private_bogons: "{{ opnsense_legacy_enabled }}"

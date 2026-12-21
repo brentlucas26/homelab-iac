@@ -72,6 +72,7 @@
   vars:
     vlan_iface: "{{ opnsense_vlan_iface_map[item.tag] }}"
     vlan_aliases:
+      legacy_net: "{{ opnsense_vlan_iface_map[60] }}"
       vlan_net: "{{ vlan_iface }}"
       vlan_ip: "{{ vlan_iface }}ip"
   oxlorg.opnsense.rule:

@@ -5,11 +5,12 @@
     url: "{{ opnsense_api_url }}/interfaces/overview/interfaces_info"
     method: GET
   register: opnsense_live_interfaces
+  tags: [verify]
 
 - name: Assert VLAN interfaces are up with expected IPv4 CIDR
   vars:
     iface: "{{ opnsense_live_interfaces.json.rows | selectattr('identifier', 'equalto', item.identifier) | first }}"
-    expected_cidr: "10.10.{{ item.tag }}.1/24"
+    expected_cidr: "{{ item.cidr }}"
   ansible.builtin.assert:
     quiet: true
     that:
@@ -31,6 +32,22 @@
   register: opnsense_dnsmasq_ranges
   tags: [verify]
 
+- name: Check LEGACY hosts for drift without writing
+  ansible.builtin.import_tasks: legacy_leases.yml
+  check_mode: true
+  module_defaults:
+    oxlorg.opnsense.dnsmasq_host:
+      api_port: "{{ opnsense_api_port }}"
+      api_key: "{{ opnsense_api_key }}"
+      api_secret: "{{ opnsense_api_secret }}"
+      ssl_verify: "{{ opnsense_api_verify_ssl }}"
+  tags: [verify]
+
+- name: Require LEGACY reservations to match inventory
+  ansible.builtin.assert:
+    that: opnsense_legacy_leases is not changed
+  tags: [verify]
+
 - name: Show Dnsmasq ranges
   ansible.builtin.debug:
     var: opnsense_dnsmasq_ranges.json.rows
@@ -40,8 +57,8 @@
 - name: Assert VLANs have exactly one Dnsmasq pool with expected range
   vars:
     expected_if: "{{ (opnsense_target_vlan_interfaces | selectattr('tag', 'equalto', item.tag) | first).identifier }}"
-    expected_start: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
-    expected_end: "{{ ('10.10.' ~ item.tag ~ '.0/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
+    expected_start: "{{ item.cidr | default('10.10.' ~ item.tag ~ '.1/24') | ansible.utils.nthhost(item.dhcp.start_host) }}"
+    expected_end: "{{ item.cidr | default('10.10.' ~ item.tag ~ '.1/24') | ansible.utils.nthhost(item.dhcp.end_host) }}"
     iface_ranges: >-
       {{
         opnsense_dnsmasq_ranges.json.rows
@@ -148,6 +165,7 @@
   vars:
     vlan_iface: "{{ opnsense_vlan_iface_map[item.tag] }}"
     vlan_aliases:
+      legacy_net: "{{ opnsense_vlan_iface_map[60] }}"
       vlan_net: "{{ vlan_iface }}"
       vlan_ip: "{{ vlan_iface }}ip"
     expected_src: "{{ vlan_aliases.get(item.src, item.src) }}"

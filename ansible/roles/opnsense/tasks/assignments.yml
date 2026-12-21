@@ -63,6 +63,6 @@
     opnsense_matched_row: "{{ opnsense_refreshed_assignments.json.rows | selectattr('if', 'equalto', opnsense_vlan_device) | first }}"
   ansible.builtin.set_fact:
     opnsense_target_vlan_interfaces: "{{ (opnsense_target_vlan_interfaces | default([])) +
-     [{'identifier': opnsense_matched_row.identifier, 'tag': item.tag}] }}"
+     [{'identifier': opnsense_matched_row.identifier, 'tag': item.tag, 'cidr': item.cidr | default('10.10.' ~ item.tag ~ '.1/24')}] }}"
   loop: "{{ opnsense_vlans }}"
   tags: [verify]

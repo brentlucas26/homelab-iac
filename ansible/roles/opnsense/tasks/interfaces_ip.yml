@@ -41,7 +41,7 @@
   community.general.xml:
     path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
     xpath: "/opnsense/interfaces/{{ item.identifier }}/ipaddr"
-    value: "10.10.{{ item.tag }}.1"
+    value: "{{ item.cidr.split('/')[0] }}"
     pretty_print: true
   delegate_to: localhost
   loop: "{{ opnsense_target_vlan_interfaces }}"
@@ -52,7 +52,7 @@
   community.general.xml:
     path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
     xpath: "/opnsense/interfaces/{{ item.identifier }}/subnet"
-    value: "24"
+    value: "{{ item.cidr.split('/')[1] }}"
     pretty_print: true
   delegate_to: localhost
   loop: "{{ opnsense_target_vlan_interfaces }}"

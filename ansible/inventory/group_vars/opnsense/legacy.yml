@@ -1,0 +1,24 @@
+---
+opnsense_legacy_guests:
+  - {vmid: 100, host: amp, ip: 192.168.1.147, mac: ""}
+  - {vmid: 106, host: openwrt, ip: 192.168.1.150, mac: ""}
+  - {vmid: 111, host: uptimekuma, ip: 192.168.1.11, mac: ""}
+  - {vmid: 114, host: seerr, ip: 192.168.1.96, mac: ""}
+  - {vmid: 116, host: plex, ip: 192.168.1.111, mac: ""}
+  - {vmid: 117, host: tdarr, ip: 192.168.1.152, mac: ""}
+  - {vmid: 119, host: cloudflared, ip: 192.168.1.231, mac: ""}
+  - {vmid: 120, host: authentik, ip: 192.168.1.246, mac: ""}
+  - {vmid: 121, host: wizarr, ip: 192.168.1.81, mac: ""}
+  - {vmid: 123, host: crafty-controller, ip: 192.168.1.12, mac: ""}
+  - {vmid: 125, host: prometheus, ip: "", mac: ""}
+  - {vmid: 126, host: grafana, ip: 192.168.1.22, mac: ""}
+  - {vmid: 129, host: tunarr, ip: 192.168.1.232, mac: ""}
+  - {vmid: 133, host: netronome, ip: 192.168.1.30, mac: ""}
+  - {vmid: 134, host: rustdeskserver, ip: 192.168.1.37, mac: ""}
+  - {vmid: 135, host: scrutiny, ip: 192.168.1.109, mac: ""}
+  - {vmid: 136, host: ntfy, ip: 192.168.1.76, mac: ""}
+  - {vmid: 137, host: tailscale, ip: 192.168.1.14, mac: ""}
+  - {vmid: 138, host: recyclarr, ip: 192.168.1.194, mac: ""}
+  - {vmid: 139, host: kometa, ip: 192.168.1.106, mac: ""}
+  - {vmid: 140, host: vaultwarden, ip: 192.168.1.161, mac: ""}
+  - {vmid: 141, host: beszel, ip: 192.168.1.49, mac: ""}
