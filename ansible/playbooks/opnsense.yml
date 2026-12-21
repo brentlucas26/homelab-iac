@@ -5,7 +5,7 @@
   roles:
     - opnsense
 
-  module_defaults:
+  module_defaults: &opnsense_api_defaults
     group/oxlorg.opnsense.all:
       firewall: "{{ opnsense_api_host }}"
       api_port: "{{ opnsense_api_port }}"
@@ -48,12 +48,7 @@
   hosts: opnsense
   tags: [verify]
   gather_facts: false
-  module_defaults:
-    ansible.builtin.uri:
-      url_username: "{{ opnsense_api_key }}"
-      url_password: "{{ opnsense_api_secret }}"
-      force_basic_auth: true
-      validate_certs: "{{ opnsense_api_verify_ssl }}"
+  module_defaults: *opnsense_api_defaults
   tasks:
     - name: Run interface verification tasks
       ansible.builtin.include_role:

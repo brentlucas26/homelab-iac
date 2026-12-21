@@ -35,12 +35,6 @@
 - name: Check LEGACY hosts for drift without writing
   ansible.builtin.import_tasks: legacy_leases.yml
   check_mode: true
-  module_defaults:
-    oxlorg.opnsense.dnsmasq_host:
-      api_port: "{{ opnsense_api_port }}"
-      api_key: "{{ opnsense_api_key }}"
-      api_secret: "{{ opnsense_api_secret }}"
-      ssl_verify: "{{ opnsense_api_verify_ssl }}"
   tags: [verify]
 
 - name: Require LEGACY reservations to match inventory

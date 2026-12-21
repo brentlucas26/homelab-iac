@@ -54,4 +54,7 @@
   notify: Apply Dnsmasq configuration
 
 - name: Apply migration leases
-  ansible.builtin.import_tasks: legacy_leases.yml
+  notify: Apply Dnsmasq configuration
+  block:
+    - name: Reconcile migration leases
+      ansible.builtin.import_tasks: legacy_leases.yml

@@ -19,9 +19,22 @@ Both use .50 through .75 for dynamic leases. PLEX_HOST tracks .111 on the active
      pct config "$id" | grep -E '^net[0-9]+:.*bridge=vmbr0(,|$)'
    done
    ```
-3. Confirm admin addresses before changing Proxmox firewall, SSH key restrictions
-   and fail2ban. Inventory uses .10 and .5 on HOME while the plan lists .10 and .11.
+3. Prepare Proxmox access from the console. Use the two HOME addresses in
+   `inventory/group_vars/opnsense/vars.yml` under `opnsense_home_admin_hosts`.
    Resolve the stale vmbr2 management route and keep console access available.
+
+   - Add `10.10.40.10` (workstation) and `10.10.40.5` (laptop) to the Proxmox
+     `admin` IPSet. Duplicate the host allow rules sourced from `+lan` for
+     `+admin`, preserving protocols and ports. Keep the Beszel rule separate.
+   - On the automation key in `authorized_keys`, set
+     `from="192.168.1.208,10.10.40.10,10.10.40.5"`. Preserve all other key
+     options and retain the Spectrum source for rollback.
+   - Append `10.10.40.10 10.10.40.5` to the existing fail2ban `ignoreip`
+     list for `sshd`, `proxmox` and `proxmenux`. Reload fail2ban and check
+     each jail with `fail2ban-client get <jail> ignoreip`.
+   - After cutover, test SSH and the web UI from both admin devices.
+     Confirm an ordinary HOME client cannot reach the Proxmox UI.
+
 4. Check inventory offline. The second command requires all leases.
    ```sh
    ansible-playbook -i inventory/hosts.yml playbooks/legacy-check.yml -l opnsense_t740
@@ -44,6 +57,13 @@ This changes the gateway, enables reservations and turns on WAN private/bogon bl
 Only recreate confirmed inbound forwards manually. Move nic0 to an untagged
 VLAN 60 access port with PVID 60. Check leases, DNS, HOME admin access,
 Plex, tunnel origins, VPN kill switch and inter-VLAN isolation. Avoid a host reboot.
+
+### Plex and isolation checks
+
+Rule 95 allows both HOME and the entire IoT/guest VLAN to reach `PLEX_HOST`
+on TCP 32400. After cutover, test playback from a TV on each SSID. From IoT,
+confirm that `192.168.1.111:32400` connects and that `192.168.1.151:8006`
+and `10.10.10.1:443` remain blocked.
 
 ## Roll back
 

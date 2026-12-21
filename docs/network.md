@@ -14,7 +14,7 @@ All internal networks follow the `10.10.<VLAN_ID>.0/24` addressing pattern, wher
 | **20** | **SERVICES** | `10.10.20.0/24` | `10.10.20.1` | All app guests | Internet (`!RFC1918`); HOME can reach reverse proxy & published ports |
 | **30** | **DMZ** | `10.10.30.0/24` | `10.10.30.1` | Game servers | Internet only (`!RFC1918`, `This Firewall` blocked); inbound game ports forwarded |
 | **40** | **HOME** | `10.10.40.0/24` | `10.10.40.1` | PCs, phones, TVs, Xbox | Internet (`!RFC1918`), SERVICES via reverse proxy, MGMT (Admin PC only) |
-| **50** | **IOT** | `10.10.50.0/24` | `10.10.50.1` | Smart devices, guests | Internet only (`!RFC1918`, `This Firewall` blocked); AP handles wireless client isolation |
+| **50** | **IOT** | `10.10.50.0/24` | `10.10.50.1` | Smart devices, guests | Internet and Plex on TCP 32400 (`!RFC1918`, `This Firewall` blocked); AP handles wireless client isolation |
 
 ---
 
@@ -77,6 +77,8 @@ OPNsense enforces a **default-deny** policy on every interface. Rules are evalua
 2. **Block Router Management (`This Firewall`):** Block `any` from `<VLAN> net` to `This Firewall` *(prevents `SERVICES`, `DMZ`, and `IOT` from reaching the OPNsense web UI, SSH, or Unbound control ports on any gateway or WAN IP)*.
 3. **Allow Internet Only (`!RFC1918`):** Pass `any` from `<VLAN> net` to `!RFC1918` *(an OPNsense alias containing `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)*.
 
+During the [LEGACY migration](runbooks/LEGACY.md), rule 95 on HOME and IOT allows TCP 32400 to `PLEX_HOST` before the common rules above. This includes guests on the IoT SSID.
+
 ### Access Matrix
 
 | Source \ Destination | **This Firewall (OPNsense UI/SSH)** | **10 (MGMT)** | **20 (SERVICES)** | **30 (DMZ)** | **40 (HOME)** | **50 (IOT)** | **!RFC1918 (Internet)** |
@@ -85,7 +87,7 @@ OPNsense enforces a **default-deny** policy on every interface. Rules are evalua
 | **20 (SERVICES)** | **Block** *(DNS `53` only)* | **Block** | **Allow** | **Block** | **Block** | **Block** | **Allow** *(qBittorrent via WG)* |
 | **30 (DMZ)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Allow** | **Block** | **Block** | **Allow** (Internet only) |
 | **40 (HOME)** | **Allow** *(Admin PC only)* | **Allow** *(Admin PC only)* | **Allow** *(Reverse Proxy & published ports)* | **Allow** *(Game ports)* | **Allow** | **Allow** *(Optional)* | **Allow** |
-| **50 (IOT)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Block** | **Block** | **AP L2 Isolation** | **Allow** (Internet only) |
+| **50 (IOT)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Block** | **Block** | **AP L2 Isolation** | **Allow** |
 | **99 (Emergency `igb2`)** | **Allow** (Unconditional) | **Allow** | **Allow** | **Allow** | **Allow** | **Allow** | **Block** |
 | **WAN (Inbound)** | **Block** | **Block** | **Block** | **Allow** *(Game ports)* | **Block** | **Block** | — |
 

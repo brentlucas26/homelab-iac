@@ -218,6 +218,16 @@ opnsense_firewall_rules:
 # ======================== VLAN 50 - IOT ========================
 
   - tag: 50
+    description: "ANSIBLE IOT Allow Plex streaming"
+    sequence: 95
+    action: "pass"
+    protocol: "TCP"
+    src: "vlan_net"
+    dst: "PLEX_HOST"
+    dst_port: "32400"
+    log: false
+
+  - tag: 50
     description: "ANSIBLE IOT Allow DNS to IoT gateway"
     sequence: 100
     action: "pass"
