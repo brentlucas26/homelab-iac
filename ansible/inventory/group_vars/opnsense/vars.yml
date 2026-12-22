@@ -287,6 +287,10 @@ opnsense_firewall_rules:
     log: false
 
 # ======================= OPNsense Unbound =======================
+# Allow Plex discovery to resolve local server addresses.
+opnsense_unbound_private_domains:
+  - plex.direct
+
 opnsense_unbound_general:
   enabled: true
   port: 53

@@ -118,6 +118,18 @@ All VLANs use **OPNsense Unbound** directly as their sole DNS resolver—elimina
 * **Ad & Tracker Blocking (Unbound DNSBL):** Enabled natively in OPNsense (**Services -> Unbound DNS -> Blocklist**) using curated blocklists (e.g., OISD / StevenBlack) without requiring a separate AdGuard container.
 * **Split-Horizon Overrides:** Unbound Host Overrides resolve `*.bloocus.us` directly to the internal reverse proxy IP on `SERVICES`, keeping internal traffic local without hairpin NAT.
 
+### Plex local connections
+
+Plex clients use hostnames under `plex.direct` to connect securely to the
+local server. DNS rebinding protection in OPNsense Unbound blocked answers
+containing the server's private IP address (`192.168.1.111`). Clients could
+lose the local connection even when the firewall allowed TCP 32400.
+
+The OPNsense role includes `plex.direct` in `opnsense_unbound_private_domains`
+under **Services > Unbound DNS > Advanced > Private Domains**. This allows
+private addresses for Plex while keeping rebinding protection enabled for
+other domains. See the [local playback checks](runbooks/LEGACY.md#plex-and-isolation-checks).
+
 ### Domain Conventions
 
 | Pattern | Scope | Target | Example |

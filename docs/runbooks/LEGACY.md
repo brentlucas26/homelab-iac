@@ -92,6 +92,13 @@ on TCP 32400. After cutover, test playback from a TV on each SSID. From IoT,
 confirm that `192.168.1.111:32400` connects and that `192.168.1.151:8006`
 and `10.10.10.1:443` remain blocked.
 
+If TCP 32400 works but Plex uses Relay, check the [Unbound exception](../network.md#plex-local-connections).
+Look up the server's actual local `plex.direct` hostname using the client's
+VLAN gateway as DNS. Expect `192.168.1.111`. If the address is missing,
+confirm `plex.direct` appears in **Services > Unbound DNS > Advanced > Private Domains**
+and run the role with `--tags verify`. Retry playback and confirm the client
+connects directly to the server.
+
 ## Roll back
 
 Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.

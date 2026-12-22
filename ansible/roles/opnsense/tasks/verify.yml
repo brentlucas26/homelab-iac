@@ -290,6 +290,16 @@
     fail_msg: "OPNsense has pending interface configuration changes."
   tags: [verify]
 
+- name: Read back Unbound private domains
+  ansible.builtin.import_tasks: private_domains.yml
+  tags: [verify]
+
+- name: Assert required Unbound private domains are present
+  ansible.builtin.assert:
+    that: opnsense_missing_private_domains | length == 0
+    fail_msg: "Missing Unbound private domains {{ opnsense_missing_private_domains | join(', ') }}"
+  tags: [verify]
+
 - name: Check resolver and forwarding configuration without applying changes
   tags: [verify]
   block:

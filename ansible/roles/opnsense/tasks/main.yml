@@ -43,6 +43,24 @@
     - name: Apply resolver settings
       ansible.builtin.import_tasks: unbound.yml
 
+- name: Check Unbound private domains
+  ansible.builtin.import_tasks: private_domains.yml
+
+- name: Add missing Unbound private domains
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/unbound/settings/set"
+    method: POST
+    body_format: json
+    body:
+      unbound:
+        advanced:
+          privatedomain: "{{ (opnsense_current_private_domains + opnsense_missing_private_domains) | join(',') }}"
+  when: opnsense_missing_private_domains | length > 0
+  register: opnsense_private_domain_update
+  failed_when: opnsense_private_domain_update.json.result | default('') != 'saved'
+  changed_when: true
+  notify: Reload Unbound
+
 - name: Configure Unbound blocklists
   notify: Apply Unbound DNSBL
   block:
