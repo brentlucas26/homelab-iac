@@ -123,27 +123,61 @@
   register: opnsense_firewall_rules_result
   tags: [verify]
 
-- name: Assert count of managed VLAN firewall rules
-  vars:
-    matched_rows: >-
-      {{
-        opnsense_firewall_rules_result.json.rows | default([])
-        | selectattr('description', 'defined')
-        | selectattr(
-            'description',
-            'in',
-            opnsense_firewall_rules
-            | map(attribute='description')
-            | list
-          )
-        | list
-      }}
+- name: Compare firewall aliases without writing
+  ansible.builtin.import_tasks: aliases.yml
+  check_mode: true
+  tags: [verify]
+
+- name: Compare DHCP reservations without writing
+  ansible.builtin.import_tasks: reservations.yml
+  check_mode: true
+  tags: [verify]
+
+- name: Assert firewall aliases and DHCP reservations match inventory
   ansible.builtin.assert:
     that:
-      - matched_rows | length == opnsense_firewall_rules | length
+      - opnsense_alias_result is not changed
+      - opnsense_reservation_result is not changed
+  tags: [verify]
+
+- name: Collect active rule descriptions
+  vars:
+    retired: >-
+      {{ opnsense_firewall_rules | selectattr('state', 'defined')
+         | selectattr('state', 'equalto', 'absent') | map(attribute='description') | list }}
+  ansible.builtin.set_fact:
+    opnsense_active_rules: "{{ opnsense_firewall_rules | map(attribute='description') | difference(retired) }}"
+  tags: [verify]
+
+- name: Reject untracked enabled rules on managed VLANs
+  vars:
+    interfaces: "{{ item.interface.split(',') | map('trim') | list if item.interface is string else item.interface }}"
+  ansible.builtin.assert:
+    that:
+      - item.description | default('') is match('^ANSIBLE ')
+      - item.description | default('') in opnsense_active_rules
     fail_msg: >-
-      Expected {{ opnsense_firewall_rules | length }}
-      managed rules, found {{ matched_rows | length }}.
+      Unexpected enabled rule on {{ item.interface }} at sequence {{ item.sequence | default('?') }}:
+      {{ item.description | default('(unnamed)', true) }}
+  loop: "{{ opnsense_firewall_rules_result.json.rows }}"
+  loop_control:
+    label: "{{ item.description | default('(unnamed)', true) }}"
+  when:
+    - item.enabled | default(true) | bool
+    - interfaces | intersect(opnsense_vlan_iface_map.values() | list) | length > 0
+  tags: [verify]
+
+- name: Assert managed rule counts including explicit removals
+  vars:
+    hits: >-
+      {{ opnsense_firewall_rules_result.json.rows | selectattr('description', 'defined')
+         | selectattr('description', 'equalto', item.description) | list }}
+  ansible.builtin.assert:
+    that: hits | length == (0 if item.state | default('present') == 'absent' else 1)
+    fail_msg: "Unexpected rule count for {{ item.description }} ({{ hits | length }})"
+  loop: "{{ opnsense_firewall_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
   tags: [verify]
 
 - name: Assert firewall rule VLAN tags are integers
@@ -178,7 +212,7 @@
 
   ansible.builtin.assert:
     that:
-      - hits | length == 1
+      - row.enabled | bool
       - (row.sequence | default(-1) | int) == (item.sequence | int)
       - row.action | default('') == item.action
       - row.interface | default('') == vlan_iface
@@ -203,6 +237,7 @@
     success_msg: >-
       Verified {{ item.description }} on {{ vlan_iface }}.
 
+  when: item.state | default('present') == 'present'
   loop: "{{ opnsense_firewall_rules }}"
   loop_control:
     label: "{{ item.description }}"

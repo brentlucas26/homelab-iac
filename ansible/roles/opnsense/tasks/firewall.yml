@@ -42,28 +42,12 @@
     }}
   tags: [verify]
 
-- name: Assert HOME administrative hosts are configured
-  ansible.builtin.assert:
-    that:
-      - opnsense_home_admin_hosts is defined
-      - opnsense_home_admin_hosts | length > 0
-    fail_msg: >-
-      Define opnsense_home_admin_hosts with the reserved
-      IP addresses of authorized HOME admin devices.
-
-- name: Ensure firewall aliases exist
-  oxlorg.opnsense.alias:
-    firewall: "{{ opnsense_api_host }}"
-    name: "{{ item.name }}"
-    type: "{{ item.type }}"
-    content: "{{ item.content }}"
-    description: "{{ item.description }}"
-    reload: false
-    state: present
-  loop: "{{ opnsense_aliases }}"
-  loop_control:
-    label: "{{ item.name }}"
+- name: Apply active aliases before rules
+  when: item.state | default('present') == 'present'
   notify: Apply firewall aliases before creating rules
+  block:
+    - name: Configure active aliases
+      ansible.builtin.import_tasks: aliases.yml
 
 - name: Flush handlers
   ansible.builtin.meta: flush_handlers
@@ -93,8 +77,15 @@
     enabled: true
     reload: false
     description: "{{ item.description }}"
-    state: present
+    state: "{{ item.state | default('present') }}"
   loop: "{{ opnsense_firewall_rules }}"
   loop_control:
     label: "{{ item.description }}"
   notify: Reload firewall rules
+
+- name: Retire aliases after dependent rules have been reconciled
+  when: item.state | default('present') == 'absent'
+  notify: Apply firewall aliases before creating rules
+  block:
+    - name: Remove retired aliases
+      ansible.builtin.import_tasks: aliases.yml

@@ -38,22 +38,11 @@
   when: item.dhcp is defined
   notify: Apply Dnsmasq configuration
 
-- name: Assign Reserved DHCP Addresses
-  oxlorg.opnsense.dnsmasq_host:
-    firewall: "{{ opnsense_api_host }}"
-    description: "{{ item.description }}"
-    hardware_addr: "{{ item.hardware_addr }}"
-    ip: "{{ item.ip }}"
-    host: "{{ item.host }}"
-    domain: "{{ item.domain }}"
-    local: "{{ item.local }}"
-    ignore: "{{ item.ignore }}"
-    state: present
-    reload: false
-  loop: "{{ opnsense_dhcp_reservations }}"
-  loop_control:
-    label: "{{ item.description }}"
+- name: Apply DHCP reservations
   notify: Apply Dnsmasq configuration
+  block:
+    - name: Reconcile reservations
+      ansible.builtin.import_tasks: reservations.yml
 
 - name: Apply migration leases
   notify: Apply Dnsmasq configuration

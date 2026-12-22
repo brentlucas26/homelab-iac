@@ -8,3 +8,6 @@ collections:
     type: git
     version: db384316e4225c68e294688fae01fa69f7452d5d
   - name: ansible.utils
+    version: "6.1.1"
+  - name: community.general
+    version: "14.0.1"

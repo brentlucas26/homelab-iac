@@ -7,7 +7,7 @@
     ip: "{{ [item.ip] if opnsense_legacy_enabled else omit }}"
     host: "{{ item.host }}"
     domain: home.bloocus.us
-    state: "{{ 'present' if opnsense_legacy_enabled else 'absent' }}"
+    state: "{{ item.state | default('present') if opnsense_legacy_enabled else 'absent' }}"
     reload: false
   loop: "{{ opnsense_legacy_guests }}"
   loop_control:

@@ -1,4 +1,34 @@
 ---
+- name: Validate lifecycle states before applying changes
+  ansible.builtin.assert:
+    that: item.state | default('present') in ['present', 'absent']
+    quiet: true
+  loop: "{{ opnsense_firewall_rules + opnsense_aliases + opnsense_dhcp_reservations + opnsense_legacy_guests }}"
+  loop_control:
+    label: "{{ item.description | default(item.name | default(item.host | default('unknown'))) }}"
+
+- name: Assert HOME administrative hosts are configured
+  ansible.builtin.assert:
+    that:
+      - opnsense_home_admin_hosts is defined
+      - opnsense_home_admin_hosts | length > 0
+    fail_msg: >-
+      Define opnsense_home_admin_hosts with the reserved
+      IP addresses of authorized HOME admin devices.
+
+- name: Require an active DHCP reservation for every HOME admin address
+  vars:
+    reservations: "{{ opnsense_dhcp_reservations | selectattr('ip', 'contains', item) | list }}"
+  ansible.builtin.assert:
+    that:
+      - reservations | length == 1
+      - reservations[0].state | default('present') == 'present'
+      - not (reservations[0].ignore | default(false) | bool)
+      - reservations[0].hardware_addr | default([]) | length > 0
+    fail_msg: "HOME admin address {{ item }} needs exactly one active DHCP reservation with a MAC address."
+    quiet: true
+  loop: "{{ opnsense_home_admin_hosts }}"
+
 - name: Check LEGACY mode and pool
   vars:
     legacy: "{{ opnsense_vlans | selectattr('tag', 'equalto', 60) | first }}"
@@ -6,7 +36,8 @@
     that:
       - opnsense_legacy_enabled is boolean
       - legacy.cidr == ('192.168.1.1/24' if opnsense_legacy_enabled else '192.168.60.1/24')
-      - opnsense_wan_block_private_bogons == opnsense_legacy_enabled
+      - opnsense_wan_block_private_bogons is boolean
+      - not opnsense_legacy_enabled or opnsense_wan_block_private_bogons
       - 1 < legacy.dhcp.start_host <= legacy.dhcp.end_host < 255
       - legacy.dhcp.end_host < 151 or legacy.dhcp.start_host > 151
       - opnsense_legacy_guests | selectattr('vmid', 'equalto', 106) | map(attribute='ip') | list == ['192.168.1.150']

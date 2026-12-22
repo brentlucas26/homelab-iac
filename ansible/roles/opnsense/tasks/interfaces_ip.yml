@@ -19,59 +19,80 @@
   loop_control:
     label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
-- name: Fetch OPNsense config.xml to local directory
-  ansible.builtin.fetch:
-    src: /conf/config.xml
-    dest: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
-    flat: true
-  changed_when: false
+- name: Edit the firewall configuration in a private controller file
+  when: not ansible_check_mode
+  block:
+    - name: Allocate a unique owner-only configuration file
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .xml
+      delegate_to: localhost
+      become: false
+      register: opnsense_config_tmp
+      changed_when: false
 
-- name: Enable target VLAN interfaces in config.xml
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  community.general.xml:
-    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
-    xpath: "/opnsense/interfaces/{{ item.identifier }}/enable"
-    value: "1"
-    pretty_print: true
-  delegate_to: localhost
-  loop: "{{ opnsense_target_vlan_interfaces }}"
-  loop_control:
-    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
+    - name: Fetch OPNsense config.xml to local directory
+      ansible.builtin.fetch:
+        src: /conf/config.xml
+        dest: "{{ opnsense_config_tmp.path }}"
+        flat: true
+      changed_when: false
 
-- name: Set IPv4 address for target VLAN interfaces in config.xml
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  community.general.xml:
-    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
-    xpath: "/opnsense/interfaces/{{ item.identifier }}/ipaddr"
-    value: "{{ item.cidr.split('/')[0] }}"
-    pretty_print: true
-  delegate_to: localhost
-  loop: "{{ opnsense_target_vlan_interfaces }}"
-  loop_control:
-    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
+    - name: Enable target VLAN interfaces in config.xml
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      community.general.xml:
+        path: "{{ opnsense_config_tmp.path }}"
+        xpath: "/opnsense/interfaces/{{ item.identifier }}/enable"
+        value: "1"
+        pretty_print: true
+      delegate_to: localhost
+      loop: "{{ opnsense_target_vlan_interfaces }}"
+      loop_control:
+        label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
-- name: Set IPv4 subnet for target VLAN interfaces in config.xml
-  vars:
-    ansible_python_interpreter: "{{ ansible_playbook_python }}"
-  community.general.xml:
-    path: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
-    xpath: "/opnsense/interfaces/{{ item.identifier }}/subnet"
-    value: "{{ item.cidr.split('/')[1] }}"
-    pretty_print: true
-  delegate_to: localhost
-  loop: "{{ opnsense_target_vlan_interfaces }}"
-  loop_control:
-    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
+    - name: Set IPv4 address for target VLAN interfaces in config.xml
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      community.general.xml:
+        path: "{{ opnsense_config_tmp.path }}"
+        xpath: "/opnsense/interfaces/{{ item.identifier }}/ipaddr"
+        value: "{{ item.cidr.split('/')[0] }}"
+        pretty_print: true
+      delegate_to: localhost
+      loop: "{{ opnsense_target_vlan_interfaces }}"
+      loop_control:
+        label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
-- name: Push updated config.xml back to OPNsense
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../.tmp/config-{{ inventory_hostname }}.xml"
-    dest: /conf/config.xml
-    owner: wwwonly
-    group: wheel
-    mode: '0640'
-    backup: true
-  become: true
-  notify: Apply interface configuration
+    - name: Set IPv4 subnet for target VLAN interfaces in config.xml
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      community.general.xml:
+        path: "{{ opnsense_config_tmp.path }}"
+        xpath: "/opnsense/interfaces/{{ item.identifier }}/subnet"
+        value: "{{ item.cidr.split('/')[1] }}"
+        pretty_print: true
+      delegate_to: localhost
+      loop: "{{ opnsense_target_vlan_interfaces }}"
+      loop_control:
+        label: "{{ item.identifier }} (VLAN {{ item.tag }})"
+
+    - name: Push updated config.xml back to OPNsense
+      ansible.builtin.copy:
+        src: "{{ opnsense_config_tmp.path }}"
+        dest: /conf/config.xml
+        owner: wwwonly
+        group: wheel
+        mode: '0640'
+        backup: true
+      become: true
+      notify: Apply interface configuration
+  always:
+    - name: Remove the controller copy even after a failed edit or upload
+      ansible.builtin.file:
+        path: "{{ opnsense_config_tmp.path }}"
+        state: absent
+      when: opnsense_config_tmp.path is defined
+      delegate_to: localhost
+      become: false
+      changed_when: false

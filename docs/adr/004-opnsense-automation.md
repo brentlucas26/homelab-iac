@@ -23,3 +23,4 @@ We will use a hybrid, three-stage Ansible automation pattern targeting OPNsense 
 ## Consequences
 * **Positive:** Full end-to-end idempotency, hardware-agnostic identifier mapping (`vtnet0`/`vtnet1` on `opnsense_test`, `igb0`/`igb3` on `opnsense_t740`), no third-party packages added to the firewall, and automated post-deployment state verification.
 * **Negative / Maintenance:** The `oxlorg.opnsense` Git SHA pin must be reviewed and bumped when upgrading OPNsense versions, and the dedicated `ansible` SSH user requires passwordless `sudo` privileges on OPNsense to write `/conf/config.xml` and run `configctl`.
+* **Accepted HOME risk.** Admin rules trust source IPs. We accept that a device on HOME could manually configure a reserved admin IP and gain network access to management services. DHCP reservations do not authenticate devices.

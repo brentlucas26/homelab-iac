@@ -52,7 +52,7 @@ ansible-playbook -i inventory/hosts.yml playbooks/opnsense.yml -l opnsense_t740,
 
 Repeat for zero changes. Append `--tags verify` for read-only verification.
 At cutover, move the modem to igb3, confirm public WAN and HOME internet, then
-set `opnsense_legacy_enabled: true` in the OPNsense group vars and rerun.
+set both `opnsense_legacy_enabled` and `opnsense_wan_block_private_bogons` to true in the OPNsense group vars and rerun.
 This changes the gateway, enables reservations and turns on WAN private/bogon blocking.
 Move nic0 to switch port 3, untagged VLAN 60 with PVID 60. Check leases, DNS, HOME admin access,
 Plex, tunnel origins, VPN kill switch and inter-VLAN isolation. Avoid a host reboot.
@@ -104,10 +104,20 @@ connects directly to the server.
 
 ## Roll back
 
-Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.
-Restore Proxmox and WAN cabling, then set the flag false and apply again.
-This restores the placeholder and removes managed leases by CT description.
-Keep forward management on during rollback so the role removes the two CT
-redirects when LEGACY is false. The Xbox rule remains on the OPNsense WAN
-unless explicitly removed. Remove any remaining manual forwards and associated
-pass rules. Verify HOME, tunnel health and guest addresses.
+1. Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.
+2. Restore Proxmox and WAN cabling. Confirm WAN is behind the Spectrum router.
+3. Set `opnsense_legacy_enabled: false` to restore the placeholder subnet.
+4. For the private Spectrum uplink only, set `opnsense_wan_block_private_bogons: false`.
+   Keep this true when retiring LEGACY on a public WAN.
+5. Apply once with both rollback settings and forward management enabled.
+   Verify the CT redirects and associated rules are gone. Remove any remaining
+   manual forwards. The Xbox forward is independent of LEGACY.
+6. Verify HOME, tunnel health and guest addresses.
+
+## Removing managed objects
+
+Set `state: absent` on the existing firewall rule, alias or DHCP reservation
+(including LEGACY guests). Keep the complete entry and its identifying fields
+until apply and verification succeed. Then remove it from inventory.
+Retire dependent rules before deleting aliases and update NAT targets before
+retiring their leases. Omitting an entry alone leaves it unmanaged.

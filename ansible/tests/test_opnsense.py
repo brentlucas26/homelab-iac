@@ -17,7 +17,7 @@ def read(path):
 
 class Verification(unittest.TestCase):
     def run_play(self, tasks, variables, failure=None):
-        play = dict(hosts="localhost", gather_facts=False, vars=variables, tasks=tasks)
+        play = dict(hosts="localhost", connection="local", gather_facts=False, vars=variables, tasks=tasks)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "fixture.yml"
             path.write_text(yaml.safe_dump([play]))
@@ -28,6 +28,85 @@ class Verification(unittest.TestCase):
         self.assertEqual(result.returncode, 2 if failure else 0, result.stdout)
         if failure:
             self.assertIn(failure, result.stdout)
+
+    def test_vlan_rule_ownership(self):
+        verify = read(TASKS / "verify.yml")
+        rules = [t for t in verify if t["name"].startswith((
+            "Collect active rule", "Reject untracked", "Assert managed rule counts"))]
+        self.assertEqual(len(rules), 3)
+        managed = dict(description="ANSIBLE DNS", interface="opt4", enabled="1")
+        retired = dict(description="ANSIBLE retired", state="absent")
+        for extra, failure in [
+            (dict(interface="wan", enabled="1"), None),
+            (dict(interface="opt4", enabled="0"), None),
+            (dict(interface="opt4", enabled="1", description="pass any"), "Unexpected enabled rule"),
+            (dict(interface="opt4", enabled="1", description="ANSIBLE extra"), "Unexpected enabled rule"),
+            (dict(interface="wan,opt4", enabled="1"), "Unexpected enabled rule"),
+            (dict(interface="opt4", enabled="0", description="ANSIBLE retired"), "Unexpected rule count"),
+        ]:
+            with self.subTest(extra=extra):
+                self.run_play(rules, dict(
+                    opnsense_vlan_iface_map={50: "opt4"},
+                    opnsense_firewall_rules=[managed, retired],
+                    opnsense_firewall_rules_result=dict(json=dict(rows=[managed, extra])),
+                ), failure)
+
+    def test_alias_and_reservation_drift(self):
+        verify = read(TASKS / "verify.yml")
+        assertion = next(t for t in verify if t["name"].startswith("Assert firewall aliases"))
+        for name in ("aliases", "reservations"):
+            task, = read(TASKS / (name + ".yml"))
+            compare = next(t for t in verify if t.get("ansible.builtin.import_tasks") == name + ".yml")
+            self.assertTrue(compare["check_mode"])
+            self.assertNotIn("notify", task)
+            results = dict(opnsense_alias_result=dict(changed=False),
+                           opnsense_reservation_result=dict(changed=False))
+            results[task["register"]]["changed"] = True
+            self.run_play([assertion], results, task["register"] + " is not changed")
+
+    def test_xml_cleanup_on_failure(self):
+        block = read(TASKS / "interfaces_ip.yml")[-1]
+        allocate = block["block"][0]
+        block["block"] = [allocate, {"ansible.builtin.fail": {"msg": "fixture"}}]
+        block["rescue"] = [{"ansible.builtin.assert": {"that": "opnsense_config_tmp.path is defined"}}]
+        block.pop("when")  # Exercise the local file lifecycle inside the check-mode harness.
+        block["check_mode"] = False
+        self.run_play([block, {
+            "ansible.builtin.stat": {"path": "{{ opnsense_config_tmp.path }}"},
+            "register": "after_cleanup", "check_mode": False,
+        }, {"ansible.builtin.assert": {"that": "not after_cleanup.stat.exists"}}], {})
+
+    def test_explicit_removals(self):
+        tasks = []
+        for filename, module, variable in [
+            ("firewall", "rule", "opnsense_firewall_rules"),
+            ("aliases", "alias", "opnsense_aliases"),
+            ("reservations", "dnsmasq_host", "opnsense_dhcp_reservations"),
+            ("legacy_leases", "dnsmasq_host", "opnsense_legacy_guests"),
+        ]:
+            key = "oxlorg.opnsense." + module
+            task = next(t for t in read(TASKS / (filename + ".yml")) if key in t)
+            tasks.append({
+                "vars": {variable: [{"expected": "present"}, {"state": "absent", "expected": "absent"}],
+                         "desired_state": task[key]["state"]},
+                "loop": task["loop"],
+                "ansible.builtin.assert": {"that": "desired_state == item.expected"},
+            })
+        self.run_play(tasks, {"opnsense_legacy_enabled": True})
+
+    def test_admin_reservations(self):
+        task = next(t for t in read(TASKS / "legacy.yml")
+                    if t["name"].startswith("Require an active DHCP reservation"))
+        inventory = read(ROOT / "inventory/group_vars/opnsense/vars.yml")
+        self.run_play([task], inventory)
+        admin = inventory["opnsense_home_admin_hosts"][0]
+        lease = next(r for r in inventory["opnsense_dhcp_reservations"] if admin in r["ip"])
+        for reservations in ([], [dict(lease, state="absent")], [dict(lease, ignore=True)],
+                             [dict(lease, hardware_addr=[])], [lease, lease]):
+            with self.subTest(reservations=reservations):
+                self.run_play([task], dict(opnsense_home_admin_hosts=[admin],
+                                           opnsense_dhcp_reservations=reservations),
+                              "needs exactly one active DHCP reservation")
 
     def test_tunables(self):
         task = next(t for t in read(TASKS / "verify.yml")

@@ -19,6 +19,7 @@
     method: POST
     body_format: json
     body: {}
+  changed_when: true
 
 - name: Apply interface configuration
   ansible.builtin.command: "configctl interface reconfigure {{ item.identifier }}"
