@@ -1,0 +1,14 @@
+---
+- name: Reconcile firewall aliases
+  oxlorg.opnsense.alias:
+    firewall: "{{ opnsense_api_host }}"
+    name: "{{ item.name }}"
+    type: "{{ item.type }}"
+    content: "{{ item.content }}"
+    description: "{{ item.description }}"
+    reload: false
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ opnsense_aliases }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: opnsense_alias_result

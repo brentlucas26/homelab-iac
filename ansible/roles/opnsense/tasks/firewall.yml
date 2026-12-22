@@ -1,0 +1,91 @@
+---
+# roles/opnsense/tasks/firewall.yml
+
+- name: Build VLAN tag to interface identifier mapping
+  ansible.builtin.set_fact:
+    opnsense_vlan_iface_map: >-
+      {{
+        opnsense_target_vlan_interfaces
+        | items2dict(key_name='tag', value_name='identifier')
+      }}
+  tags: [verify]
+
+- name: Assert firewall rule descriptions are unique
+  ansible.builtin.assert:
+    that:
+      - >-
+        (opnsense_firewall_rules
+         | map(attribute='description')
+         | unique
+         | list
+         | length)
+        == (opnsense_firewall_rules | length)
+    fail_msg: "Duplicate firewall rule descriptions detected."
+  tags: [verify]
+
+- name: Assert firewall rule VLAN interfaces are resolved
+  ansible.builtin.assert:
+    that:
+      - item in opnsense_vlan_iface_map
+      - >-
+        opnsense_vlan_iface_map[item]
+        is match('^opt[0-9]+$')
+    fail_msg: >-
+      VLAN {{ item }} has no valid interface assignment.
+      Ensure assignments.yml ran first.
+  loop: >-
+    {{
+      opnsense_firewall_rules
+      | map(attribute='tag')
+      | unique
+      | list
+    }}
+  tags: [verify]
+
+- name: Apply active aliases before rules
+  when: item.state | default('present') == 'present'
+  notify: Apply firewall aliases before creating rules
+  block:
+    - name: Configure active aliases
+      ansible.builtin.import_tasks: aliases.yml
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Configure VLAN firewall rules
+  vars:
+    vlan_iface: "{{ opnsense_vlan_iface_map[item.tag] }}"
+    vlan_aliases:
+      legacy_net: "{{ opnsense_vlan_iface_map[60] }}"
+      vlan_net: "{{ vlan_iface }}"
+      vlan_ip: "{{ vlan_iface }}ip"
+  oxlorg.opnsense.rule:
+    firewall: "{{ opnsense_api_host }}"
+    interface: ["{{ vlan_iface }}"]
+    direction: "in"
+    ip_protocol: "inet"
+    protocol: "{{ item.protocol }}"
+    source_net: "{{ vlan_aliases.get(item.src, item.src) }}"
+    destination_net: "{{ vlan_aliases.get(item.dst, item.dst) }}"
+    destination_port: "{{ item.dst_port | default(omit, true) }}"
+    destination_invert: "{{ item.invert | default(false) }}"
+    sequence: "{{ item.sequence }}"
+    match_fields: ["description"]
+    action: "{{ item.action }}"
+    quick: true
+    log: "{{ item.log | default(true) }}"
+    enabled: true
+    reload: false
+    description: "{{ item.description }}"
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ opnsense_firewall_rules }}"
+  loop_control:
+    label: "{{ item.description }}"
+  notify: Reload firewall rules
+
+- name: Retire aliases after dependent rules have been reconciled
+  when: item.state | default('present') == 'absent'
+  notify: Apply firewall aliases before creating rules
+  block:
+    - name: Remove retired aliases
+      ansible.builtin.import_tasks: aliases.yml

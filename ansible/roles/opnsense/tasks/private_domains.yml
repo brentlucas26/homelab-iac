@@ -1,0 +1,22 @@
+---
+- name: Read Unbound advanced settings
+  ansible.builtin.uri:
+    url: "{{ opnsense_api_url }}/unbound/settings/get"
+    method: GET
+  check_mode: false
+  register: opnsense_unbound_settings
+
+- name: Collect existing private domains, preserve unmanaged domain entries
+  vars:
+    domains: "{{ opnsense_unbound_settings.json.unbound.advanced.privatedomain }}"
+  ansible.builtin.set_fact:
+    opnsense_current_private_domains: >-
+      {{ (domains.keys() | list if domains is mapping else
+          domains.split(',') if domains is string else domains)
+         | map('trim') | reject('equalto', '') | list }}
+
+- name: Identify missing Unbound private domains
+  ansible.builtin.set_fact:
+    opnsense_missing_private_domains: >-
+      {{ opnsense_unbound_private_domains | map('lower') | list
+         | difference(opnsense_current_private_domains | map('lower') | list) }}

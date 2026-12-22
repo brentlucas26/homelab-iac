@@ -1,0 +1,14 @@
+---
+# tasks/vlans.yml
+- name: Create OPNsense VLANs
+  oxlorg.opnsense.interface_vlan:
+    firewall: "{{ opnsense_api_host }}"
+    interface: "{{ opnsense_interfaces.lan.device }}"
+    vlan: "{{ item.tag }}"
+    description: "{{ item.description }}"
+    reload: false
+  loop: "{{ opnsense_vlans }}"
+  loop_control:
+    label: "{{ item.name }} (VLAN {{ item.tag }})"
+  notify:
+    - Apply VLAN configuration changes

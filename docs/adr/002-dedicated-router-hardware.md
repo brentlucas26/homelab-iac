@@ -40,7 +40,7 @@ We will run OPNsense bare-metal on a dedicated **HP t740 Thin Client** rather th
 ### Positive
 * **High household availability:** Proxmox maintenance windows can happen anytime without disrupting PCs, TVs, or smart devices.
 * **Clean security boundary:** Physical separation between the WAN edge firewall (`t740`) and internal compute workloads (`homelab` Proxmox node).
-* **Predictable troubleshooting:** Clear physical port mapping (`igb0` WAN, `igb1` LAN trunk) makes packet captures and physical link checks straightforward.
+* **Predictable troubleshooting:** Clear physical port mapping (`igb0` LAN trunk, `igb2` emergency port, `igb3` WAN) makes packet captures and physical link checks straightforward.
 
 ### Negative & Trade-offs
 * **Extra physical device:** Adds one low-power mini PC (`HP t740`) and its power supply to the rack/shelf.

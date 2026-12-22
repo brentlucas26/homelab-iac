@@ -1,3 +1,5 @@
 creation_rules:
   - path_regex: (^|/)secrets/.*\.ya?ml$
-    age: age1lpevad4rdhhe7dfwud3wc0e003adcsknq4rnwumuzrwqelfg053qgtd2n7
+    age: >-
+      age1lpevad4rdhhe7dfwud3wc0e003adcsknq4rnwumuzrwqelfg053qgtd2n7,
+      age1k20kpza5tcqee3zy7zn0agq4r879rud6tjamvrr5qwglm0g6897q0eq8s8
