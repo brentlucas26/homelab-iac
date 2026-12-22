@@ -48,15 +48,21 @@
 - name: Validate WAN forward keys and reservation targets
   ansible.builtin.assert:
     that:
-      - opnsense_port_forwards | map(attribute='port') | unique | length == opnsense_port_forwards | length
+      - item.protocol in ['TCP', 'UDP']
+      - >-
+        opnsense_port_forwards | selectattr('protocol', 'equalto', item.protocol)
+        | selectattr('port', 'equalto', item.port) | list | length == 1
+      - item.state | default('present') in ['present', 'absent']
       - opnsense_port_forwards | map(attribute='description') | unique | length == opnsense_port_forwards | length
       - 1 <= item.port <= 65535
-      - opnsense_legacy_guests | selectattr('vmid', 'equalto', item.vmid) | list | length == 1
+      - (item.vmid is defined) != (item.target is defined)
+      - item.vmid is undefined or opnsense_legacy_guests | selectattr('vmid', 'equalto', item.vmid) | list | length == 1
+      - item.target is undefined or item.target | ansible.utils.ipv4('address') == item.target
   loop: "{{ opnsense_port_forwards }}"
   loop_control:
     label: "{{ item.description }}"
 
-- name: Require a single IoT address for Xbox outbound NAT
+- name: Require a single IoT address for Xbox NAT
   ansible.builtin.assert:
     that:
       - opnsense_xbox_static_port in ['unmanaged', 'present', 'absent']

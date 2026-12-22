@@ -37,7 +37,7 @@ OPNsense runs bare-metal on an **HP t740 Thin Client** (see [`ADR-002`](adr/002-
 The modem connects directly to `igb3`. OPNsense blocks private and bogon sources on WAN.
 Spectrum no longer routes the LAN. See [WAN management](adr/007-wan-api.md) and the
 [LEGACY runbook](runbooks/LEGACY.md) for Minecraft and Plex forwards, rollback and verification.
-See the [t740 checks](runbooks/t740.md) for the desktop port and Xbox outbound NAT.
+See the [t740 checks](runbooks/t740.md) for the desktop port and Xbox inbound UDP 3074 and outbound static-port NAT.
 
 ---
 
@@ -76,7 +76,7 @@ During the [LEGACY migration](runbooks/LEGACY.md), rule 95 on HOME and IOT allow
 ### Access Matrix
 
 This matrix describes the target networks after [LEGACY retirement](adr/006-legacy.md).
-Today HOME rule 85 also allows `HOME_ADMIN_HOSTS` to LEGACY, and the public forwards terminate on CTs 123 and 116.
+Today HOME rule 85 also allows `HOME_ADMIN_HOSTS` to LEGACY, and the TCP forwards terminate on CTs 123 and 116. WAN UDP 3074 forwards to the Xbox reservation on IOT.
 
 | Source \ Destination | **This Firewall (OPNsense UI/SSH)** | **10 (MGMT)** | **20 (SERVICES)** | **30 (DMZ)** | **40 (HOME)** | **50 (IOT)** | **!RFC1918 (Internet)** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -86,7 +86,7 @@ Today HOME rule 85 also allows `HOME_ADMIN_HOSTS` to LEGACY, and the public forw
 | **40 (HOME)** | **Allow** *(Admin PC only)* | **Allow** *(Admin PC only)* | **Allow** *(Reverse Proxy & published ports)* | **Allow** *(Game ports)* | **Allow** | **Allow** *(Optional)* | **Allow** |
 | **50 (IOT)** | **Block** *(DNS `53` only)* | **Block** | **Block** | **Block** | **Block** | **AP L2 Isolation** | **Allow** |
 | **99 (Emergency `igb2`)** | **Allow** (Unconditional) | **Allow** | **Allow** | **Allow** | **Allow** | **Allow** | **Block** |
-| **WAN (Inbound)** | **Block** | **Block** | **Block** | **Allow** *(Game ports)* | **Block** | **Block** | — |
+| **WAN (Inbound)** | **Block** | **Block** | **Block** | **Allow** *(Game ports)* | **Block** | Xbox UDP 3074 only | — |
 
 Current Tailscale runs on CT 137 at `192.168.1.14`. The following placement is planned.
 

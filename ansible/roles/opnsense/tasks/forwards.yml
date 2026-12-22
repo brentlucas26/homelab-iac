@@ -1,5 +1,5 @@
 ---
-- name: Reconcile TCP forwards on the public WAN address
+- name: Reconcile port forwards on the public WAN address
   oxlorg.opnsense.nat_destination:
     firewall: "{{ opnsense_api_host }}"
     description: "{{ item.description }}"
@@ -7,15 +7,17 @@
     interface: [wan]
     sequence: "{{ item.sequence }}"
     ip_protocol: inet
-    protocol: TCP
+    protocol: "{{ item.protocol }}"
     source_net: any
     destination_net: wanip
     destination_port: "{{ item.port }}"
-    target: "{{ (opnsense_legacy_guests | selectattr('vmid', 'equalto', item.vmid) | first).ip }}"
+    target: >-
+      {{ item.target if item.target is defined else
+         (opnsense_legacy_guests | selectattr('vmid', 'equalto', item.vmid) | first).ip }}
     local_port: "{{ item.port }}"
     associated_rule: rule
     enabled: true
-    state: "{{ 'present' if opnsense_legacy_enabled else 'absent' }}"
+    state: "{{ 'absent' if item.vmid is defined and not opnsense_legacy_enabled else item.state | default('present') }}"
     log: false
     reload: false
   loop: "{{ opnsense_port_forwards }}"

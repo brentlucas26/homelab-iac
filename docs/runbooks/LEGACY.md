@@ -63,7 +63,9 @@ After cutover, confirm both targets in the LEGACY leases. Crafty was stopped
 when inventoried. Verify CT 123 still owns `192.168.1.12` and the Minecraft
 server is listening on TCP 25566 before enabling its forward.
 
-The data in `opnsense_port_forwards` resolves each target from its CT reservation.
+Each entry in `opnsense_port_forwards` specifies a protocol and port.
+Minecraft and Plex resolve their VMIDs through LEGACY leases. The
+[Xbox forward](t740.md#xbox-nat-on-port-4) uses the IoT reservation directly.
 The role leaves existing GUI rules alone while `opnsense_manage_port_forwards`
 is false. To transfer ownership, export a backup and inspect WAN destination NAT.
 Rename matching rules to `ANSIBLE WAN Minecraft` and `ANSIBLE WAN Plex` so
@@ -79,6 +81,7 @@ destination is WAN address and no broader manual pass remains.
 | --- | --- | --- | --- |
 | Minecraft (Crafty, CT 123) | TCP 25566 | 192.168.1.12 | 25566 |
 | Plex (CT 116) | TCP 32400 | 192.168.1.111 | 32400 |
+| Xbox (IoT) | UDP 3074 | `opnsense_xbox_ip` | 3074 |
 
 Confirm the DNS-only record for `minecraft.bloocus.us` points to the current
 public WAN IP. Set the manual public port in Plex Remote Access to `32400`.
@@ -104,6 +107,7 @@ connects directly to the server.
 Disable LEGACY in OPNsense **before** reconnecting WAN to Spectrum.
 Restore Proxmox and WAN cabling, then set the flag false and apply again.
 This restores the placeholder and removes managed leases by CT description.
-Keep forward management on during rollback so the role removes its redirects
-when LEGACY is false. Remove any remaining manual forwards and associated
+Keep forward management on during rollback so the role removes the two CT
+redirects when LEGACY is false. The Xbox rule remains on the OPNsense WAN
+unless explicitly removed. Remove any remaining manual forwards and associated
 pass rules. Verify HOME, tunnel health and guest addresses.

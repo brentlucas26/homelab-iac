@@ -379,8 +379,14 @@ opnsense_wan_block_private_bogons: "{{ opnsense_legacy_enabled }}"
 
 opnsense_manage_port_forwards: true
 opnsense_port_forwards:
-  - {description: "ANSIBLE WAN Minecraft", sequence: 100, vmid: 123, port: 25566}
-  - {description: "ANSIBLE WAN Plex", sequence: 110, vmid: 116, port: 32400}
+  - {description: "ANSIBLE WAN Minecraft", sequence: 100, vmid: 123, protocol: TCP, port: 25566}
+  - {description: "ANSIBLE WAN Plex", sequence: 110, vmid: 116, protocol: TCP, port: 32400}
+  - description: "ANSIBLE WAN Xbox"
+    sequence: 120
+    target: "{{ opnsense_xbox_ip }}"
+    protocol: UDP
+    port: 3074
+    state: present
 
 opnsense_xbox_ip: >-
   {{ opnsense_dhcp_reservations

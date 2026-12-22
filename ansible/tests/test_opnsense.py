@@ -54,17 +54,22 @@ class Verification(unittest.TestCase):
         xbox, = (r for r in variables["opnsense_dhcp_reservations"]
                  if r["description"] == "ANSIBLE IoT XBOX")
         xbox_ip, = xbox["ip"]
-        variables["expected_xbox_source"] = f"{xbox_ip}/32"
+        variables["expected_xbox_ip"] = xbox_ip
+        ports = [(r["protocol"], r["port"]) for r in variables["opnsense_port_forwards"]]
+        self.assertIn(("UDP", 3074), ports)
         tasks = []
         for filename, module, checks in [
             ("forwards", "nat_destination", [
-                "rule.target == {25566: '192.168.1.12', 32400: '192.168.1.111'}[item.port]",
-                "rule.destination_net == 'wanip'", "rule.protocol == 'TCP'",
+                "rule.target == {25566: '192.168.1.12', 32400: '192.168.1.111', 3074: expected_xbox_ip}[item.port]",
+                "rule.destination_net == 'wanip'", "rule.interface == ['wan']",
+                "rule.protocol == ('UDP' if item.port == 3074 else 'TCP')",
+                "rule.associated_rule == 'rule'",
                 "rule.local_port == rule.destination_port == item.port",
-                "rule.state == ('present' if opnsense_legacy_enabled else 'absent')",
+                "rule.state == (expected_xbox_state if item.port == 3074 else "
+                "('present' if opnsense_legacy_enabled else 'absent'))",
             ]),
             ("xbox", "nat_source", [
-                "rule.source_net == expected_xbox_source", "rule.interface == 'wan'",
+                "rule.source_net == (expected_xbox_ip ~ '/32')", "rule.interface == 'wan'",
                 "rule.static_port", "rule.protocol == 'UDP'", "rule.state == 'present'",
             ]),
         ]:
@@ -72,8 +77,11 @@ class Verification(unittest.TestCase):
             task["vars"] = {"rule": task.pop("oxlorg.opnsense." + module)}
             task["ansible.builtin.assert"] = {"that": checks}
             tasks.append(task)
-        for enabled in (True, False):
-            self.run_play(tasks, dict(variables, opnsense_legacy_enabled=enabled))
+        forward, = (r for r in variables["opnsense_port_forwards"] if r["port"] == 3074)
+        for enabled, state in [(True, "present"), (False, "present"), (True, "absent")]:
+            forward["state"] = state
+            self.run_play(tasks, dict(variables, opnsense_legacy_enabled=enabled,
+                                      expected_xbox_state=state))
 
     def test_private_domains(self):
         inventory = read(ROOT / "inventory/group_vars/opnsense/vars.yml")
