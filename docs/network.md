@@ -48,7 +48,7 @@ All VLANs terminate on the **TP-Link TL-SG108E** via the uplink on **Port 1**. B
 | Switch Port | Connected Device | Port Mode | PVID (Untagged) | Tagged VLANs | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Port 1** | HP t740 (`igb0`) | Trunk | 1 | 20, 30, 40, 50, 60 | Native MGMT |
-| **Port 2** | Desktop | Unconfirmed | Unconfirmed | Unconfirmed | [Set untagged HOME and PVID 40](runbooks/t740.md#desktop-on-port-2) (pending) |
+| **Port 2** | Desktop | Access | 40 | None | HOME untagged only |
 | **Port 3** | Proxmox (`nic0`) | Access | 60 | None | LEGACY untagged only, vmbr0 has no guest tags |
 | **Port 4** | Xbox | Access | 50 | None | IOT untagged only, `10.10.50.224` |
 | **Port 5** | Wireless Access Point (AP) | **Trunk** | `1` (`MGMT` Native) | `40`, `50` | AP management untagged on `MGMT`; Main SSID -> `40`, IoT/Guest SSID -> `50` |
