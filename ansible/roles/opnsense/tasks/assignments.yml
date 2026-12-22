@@ -25,6 +25,8 @@
         if: "{{ item.device }}"
         descr: "{{ (opnsense_vlans | selectattr('tag', 'equalto', item.vlan) | first).name | upper }}"
   loop: "{{ opnsense_vlan_list.data }}"
+  loop_control:
+    label: "{{ item.device }}"
   when: item.device not in opnsense_existing_assignments.json.rows | map(attribute='if') | list
   changed_when: true
   notify: Reconfigure interface assignments
@@ -42,6 +44,8 @@
         if: "{{ item.device }}"
         descr: "{{ desired_descr }}"
   loop: "{{ opnsense_vlan_list.data }}"
+  loop_control:
+    label: "{{ item.device }}"
   when:
     - item.device in (opnsense_existing_assignments.json.rows | map(attribute='if') | list)
     - current_row.descr != desired_descr
@@ -67,4 +71,6 @@
     opnsense_target_vlan_interfaces: "{{ (opnsense_target_vlan_interfaces | default([])) +
      [{'identifier': opnsense_matched_row.identifier, 'tag': item.tag, 'cidr': item.cidr | default('10.10.' ~ item.tag ~ '.1/24')}] }}"
   loop: "{{ opnsense_vlans }}"
+  loop_control:
+    label: "{{ item.name }} (VLAN {{ item.tag }})"
   tags: [verify]

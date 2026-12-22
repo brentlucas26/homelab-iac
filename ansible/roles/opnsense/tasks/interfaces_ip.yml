@@ -16,6 +16,8 @@
       - item.identifier not in ['lan', 'wan']
     fail_msg: "Cannot modify protected interface {{ item.identifier }}."
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
 - name: Fetch OPNsense config.xml to local directory
   ansible.builtin.fetch:
@@ -34,6 +36,8 @@
     pretty_print: true
   delegate_to: localhost
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
 - name: Set IPv4 address for target VLAN interfaces in config.xml
   vars:
@@ -45,6 +49,8 @@
     pretty_print: true
   delegate_to: localhost
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
 - name: Set IPv4 subnet for target VLAN interfaces in config.xml
   vars:
@@ -56,6 +62,8 @@
     pretty_print: true
   delegate_to: localhost
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
 
 - name: Push updated config.xml back to OPNsense
   ansible.builtin.copy:

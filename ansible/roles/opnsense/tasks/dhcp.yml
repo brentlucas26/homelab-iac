@@ -33,6 +33,8 @@
     state: present
     reload: false
   loop: "{{ opnsense_vlans }}"
+  loop_control:
+    label: "{{ item.name }} (VLAN {{ item.tag }})"
   when: item.dhcp is defined
   notify: Apply Dnsmasq configuration
 

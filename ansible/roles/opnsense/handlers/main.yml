@@ -23,6 +23,8 @@
 - name: Apply interface configuration
   ansible.builtin.command: "configctl interface reconfigure {{ item.identifier }}"
   loop: "{{ opnsense_target_vlan_interfaces }}"
+  loop_control:
+    label: "{{ item.identifier }} (VLAN {{ item.tag }})"
   become: true
   changed_when: true
 

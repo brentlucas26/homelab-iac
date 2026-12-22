@@ -8,5 +8,7 @@
     description: "{{ item.description }}"
     reload: false
   loop: "{{ opnsense_vlans }}"
+  loop_control:
+    label: "{{ item.name }} (VLAN {{ item.tag }})"
   notify:
     - Apply VLAN configuration changes
