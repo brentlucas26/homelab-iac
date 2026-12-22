@@ -151,20 +151,25 @@
 
 - name: Reject untracked enabled rules on managed VLANs
   vars:
-    interfaces: "{{ item.interface.split(',') | map('trim') | list if item.interface is string else item.interface }}"
+    raw_interfaces: "{{ item.interface | default([], true) }}"
+    interfaces: >-
+      {{ (raw_interfaces.split(',') if raw_interfaces is string else raw_interfaces)
+         | map('trim') | reject('equalto', '') | list }}
   ansible.builtin.assert:
     that:
       - item.description | default('') is match('^ANSIBLE ')
       - item.description | default('') in opnsense_active_rules
     fail_msg: >-
-      Unexpected enabled rule on {{ item.interface }} at sequence {{ item.sequence | default('?') }}:
+      Unexpected enabled rule on {{ interfaces | join(',') or 'all interfaces' }} at sequence {{ item.sequence | default('?') }}:
       {{ item.description | default('(unnamed)', true) }}
   loop: "{{ opnsense_firewall_rules_result.json.rows }}"
   loop_control:
     label: "{{ item.description | default('(unnamed)', true) }}"
   when:
+    # OPNsense also returns generated system rules such as default deny.
+    - not (item.is_automatic | default(false) | bool)
     - item.enabled | default(true) | bool
-    - interfaces | intersect(opnsense_vlan_iface_map.values() | list) | length > 0
+    - interfaces | length == 0 or interfaces | intersect(opnsense_vlan_iface_map.values() | list) | length > 0
   tags: [verify]
 
 - name: Assert managed rule counts including explicit removals

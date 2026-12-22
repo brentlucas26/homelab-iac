@@ -38,6 +38,12 @@ class Verification(unittest.TestCase):
         retired = dict(description="ANSIBLE retired", state="absent")
         for extra, failure in [
             (dict(interface="wan", enabled="1"), None),
+            (dict(interface="", enabled="1", description="pass any"), "Unexpected enabled rule"),
+            (dict(interface=" , ", enabled="1"), "Unexpected enabled rule"),
+            (dict(enabled="1", is_automatic=True, description="Default deny"), None),
+            (dict(enabled="1"), "Unexpected enabled rule"),
+            (dict(interface=[], enabled="1"), "Unexpected enabled rule"),
+            (dict(interface="", enabled="0"), None),
             (dict(interface="opt4", enabled="0"), None),
             (dict(interface="opt4", enabled="1", description="pass any"), "Unexpected enabled rule"),
             (dict(interface="opt4", enabled="1", description="ANSIBLE extra"), "Unexpected enabled rule"),
