@@ -11,6 +11,7 @@ opnsense_wan_device: vtnet1 # overridden by opnsense_t740's host_vars
 opnsense_home_admin_hosts:
   - "10.10.40.10"  # Admin workstation
   - "10.10.40.5" # Admin Laptop
+  - "10.10.40.15"  # Admin iPhone
 
 # ======================== OPNsense Interfaces ========================
 opnsense_interfaces:
@@ -352,6 +353,14 @@ opnsense_dhcp_reservations:
     hardware_addr: ["34:5A:60:A4:35:1B"]
     ip: ["10.10.40.10"]
     host: "BrentWorkstation"
+    domain: "home.bloocus.us"
+    local: false
+    ignore: false
+
+  - description: "ANSIBLE ADMIN IPHONE"
+    hardware_addr: ["b6:51:69:7d:0f:5f"]
+    ip: ["10.10.40.15"]
+    host: "BrentIPhone"
     domain: "home.bloocus.us"
     local: false
     ignore: false
