@@ -42,7 +42,10 @@ class Verification(unittest.TestCase):
 
     def test_read_only_requests(self):
         for path in TASKS.glob("*.yml"):
-            for task in read(path):
+            tasks = read(path)
+            while tasks:
+                task = tasks.pop()
+                tasks.extend(task.get("block", []))
                 if "ansible.builtin.uri" in task:
                     method = task["ansible.builtin.uri"].get("method", "GET")
                     self.assertEqual(task.get("check_mode") is False, method == "GET", task["name"])
@@ -86,21 +89,25 @@ class Verification(unittest.TestCase):
     def test_private_domains(self):
         inventory = read(ROOT / "inventory/group_vars/opnsense/vars.yml")
         required = inventory["opnsense_unbound_private_domains"]
-        self.assertIn("plex.direct", required)
+        self.assertIn("plex.direct", [domain.lower() for domain in required])
         _, *collect = read(TASKS / "private_domains.yml")
-        update = next(t for t in read(TASKS / "main.yml")
+        resolver = next(t for t in read(TASKS / "main.yml") if t["name"] == "Configure Unbound")
+        update = next(t for t in resolver["block"]
                       if t["name"] == "Add missing Unbound private domains")
         verify = next(t for t in read(TASKS / "verify.yml")
                       if t["name"] == "Assert required Unbound private domains are present")
         body = update["ansible.builtin.uri"]["body"]["unbound"]["advanced"]
-        for current, missing in [("", True), ("local.test", True),
-                                 ({"plex.direct": {"selected": 1}}, False),
-                                 ("local.test,plex.direct", False)]:
+        for current, expected, missing in [
+            ("", "plex.direct", True),
+            ("local.test", "local.test,plex.direct", True),
+            ({"plex.direct": {"selected": 1}}, "plex.direct", False),
+            ("local.test,plex.direct", "local.test,plex.direct", False),
+            ("local.test,PLEX.Direct", "local.test,PLEX.Direct", False),
+        ]:
             with self.subTest(current=current):
-                variables = dict(opnsense_unbound_private_domains=required,
+                variables = dict(opnsense_unbound_private_domains=["Plex.direct"],
                                  opnsense_unbound_settings={"json": {"unbound": {
                                      "advanced": {"privatedomain": current}}}})
-                expected = ("local.test," if "local.test" in current else "") + "plex.direct"
                 checks = {"vars": {"payload": body}, "ansible.builtin.assert": {"that": [
                     f"({update['when']}) == {missing}",
                     f"payload.privatedomain == '{expected}'",

@@ -18,5 +18,5 @@
 - name: Identify missing Unbound private domains
   ansible.builtin.set_fact:
     opnsense_missing_private_domains: >-
-      {{ opnsense_unbound_private_domains
+      {{ opnsense_unbound_private_domains | map('lower') | list
          | difference(opnsense_current_private_domains | map('lower') | list) }}
