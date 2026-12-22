@@ -51,6 +51,10 @@ class Verification(unittest.TestCase):
         inventory = ROOT / "inventory/group_vars/opnsense"
         variables = dict(read(inventory / "vars.yml"), **read(inventory / "legacy.yml"))
         variables["opnsense_xbox_static_port"] = "present"
+        xbox, = (r for r in variables["opnsense_dhcp_reservations"]
+                 if r["description"] == "ANSIBLE IoT XBOX")
+        xbox_ip, = xbox["ip"]
+        variables["expected_xbox_source"] = f"{xbox_ip}/32"
         tasks = []
         for filename, module, checks in [
             ("forwards", "nat_destination", [
@@ -60,7 +64,7 @@ class Verification(unittest.TestCase):
                 "rule.state == ('present' if opnsense_legacy_enabled else 'absent')",
             ]),
             ("xbox", "nat_source", [
-                "rule.source_net == '10.10.50.224/32'", "rule.interface == 'wan'",
+                "rule.source_net == expected_xbox_source", "rule.interface == 'wan'",
                 "rule.static_port", "rule.protocol == 'UDP'", "rule.state == 'present'",
             ]),
         ]:

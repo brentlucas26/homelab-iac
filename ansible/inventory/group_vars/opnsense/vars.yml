@@ -352,9 +352,9 @@ opnsense_dhcp_reservations:
     local: false
     ignore: false
 
-  - description: "ANSIBLE XBOX"
+  - description: "ANSIBLE IoT XBOX"
     hardware_addr: ["cc:76:45:b8:64:cb"]
-    ip: ["10.10.50.224"]
+    ip: ["10.10.50.20"]
     host: "BrentXBOX"
     domain: "home.bloocus.us"
     local: false
@@ -378,5 +378,8 @@ opnsense_port_forwards:
   - {description: "ANSIBLE WAN Minecraft", sequence: 100, vmid: 123, port: 25566}
   - {description: "ANSIBLE WAN Plex", sequence: 110, vmid: 116, port: 32400}
 
-opnsense_xbox_ip: "10.10.50.224"
+opnsense_xbox_ip: >-
+  {{ opnsense_dhcp_reservations
+     | selectattr('description', 'equalto', 'ANSIBLE IoT XBOX')
+     | map(attribute='ip') | first | first }}
 opnsense_xbox_static_port: present
