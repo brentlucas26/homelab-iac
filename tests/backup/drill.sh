@@ -39,3 +39,6 @@ restic check --read-data -q
 restic restore latest --target "$scratch/retrieved" -q
 age -d -i "$scratch/key" "$scratch/retrieved$dir/opnsense.age" | cmp - "$scratch/config"
 echo "PASS: rclone local backend, Restic and age round trip"
+touch "$scratch/drill-marker"
+unset RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
+python tests/backup/pull_fixture.py
