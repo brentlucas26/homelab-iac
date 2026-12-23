@@ -25,6 +25,8 @@ Ansible manages the network on a dedicated HP t740. A repeat deployment reported
 homelab-iac/
 ├── .sops.yaml                  # SOPS encryption rules (targets secrets/*.yml)
 ├── README.md
+├── pyproject.toml              # Controller and development dependencies
+├── uv.lock                     # Resolved Python packages and hashes
 ├── docs/
 │   ├── adr/
 │   │   └── ...                 # Architecture decisions (001–007)
@@ -32,7 +34,8 @@ homelab-iac/
 │   ├── inventory.md
 │   └── network.md              # VLANs, VMID-to-IP formula, VPN policy, and DNS conventions
 ├── scripts/
-│   └── bootstrap.sh            # Control-node setup script (SOPS, age, Ansible)
+│   ├── bootstrap.sh            # Linux workstation setup
+│   └── sync-controller.sh      # Shared controller setup for workstations and CI
 ├── secrets/                    # Age-encrypted secrets (API tokens, passwords, keys)
 │   ├── proxmox.sops.yml
 │   └── opnsense.sops.yml
@@ -53,27 +56,44 @@ homelab-iac/
 
 ---
 
-## Prerequisites
-
-Install the following tools on your control machine (WSL2 / Linux):
-
-* **Ansible** (`ansible-core` 2.22.0 and the collections in [requirements.yml](ansible/requirements.yml), including `oxlorg.opnsense`)
-* **Python dependencies:** `proxmoxer`, `requests`, `netaddr` and `lxml` (injected into the `ansible-core` `pipx` environment)
-* **SOPS & age:** For encrypting and decrypting `secrets/proxmox.sops.yml` and `secrets/opnsense.sops.yml`
-* **Terraform:** For declarative Proxmox guest provisioning *(Planned — Phase 3)*
-
----
-
 ## Quick Start
 
-### 1. Configure `age` Key
+### 1. Set up the controller
+
+From the repository root on Ubuntu or WSL2, run the following once per checkout.
+
+```bash
+./scripts/bootstrap.sh
+```
+
+Bootstrap installs missing system tools, SOPS 3.13.3 and the controller environment. It does not run playbooks or require decrypted secrets. It uses pipx to install uv if missing. If you already use uv, match the version in [.uv-version](.uv-version).
+
+In each new shell, activate the project environment before following the runbooks.
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+source .venv/bin/activate
+```
+
+The controller uses Python 3.14.4 and ansible-core 2.22.0. Both local setup and CI run `./scripts/sync-controller.sh` to install [locked Python packages](uv.lock) and [pinned Galaxy collections](ansible/requirements.yml) under `.venv/`. Run it again after pulling dependency changes. Run Ansible from `ansible/` so it reads the project configuration.
+
+To update Python dependencies, edit [pyproject.toml](pyproject.toml), run `uv lock` and review the lockfile diff. For collections, edit the exact versions or Git commit in `ansible/requirements.yml`. Then run these checks from the repository root.
+
+```bash
+./scripts/sync-controller.sh
+python ansible/tests/test_opnsense.py -v
+pre-commit run yamllint --all-files
+pre-commit run ansible-lint --all-files
+```
+
+### 2. Configure `age` Key
 Ensure your private `age` key is available at `~/.config/sops/age/keys.txt` (or export `SOPS_AGE_KEY_FILE`):
 
 ```bash
 export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
 ```
 
-### 2. Verify Dynamic Inventory
+### 3. Verify Dynamic Inventory
 From the `ansible/` directory, verify that Proxmox guests and SOPS secrets resolve properly:
 
 ```bash
@@ -81,7 +101,7 @@ cd ansible
 ansible-inventory --list
 ```
 
-### 3. Test Connectivity & Playbooks
+### 4. Test Connectivity & Playbooks
 Ping running Proxmox LXC containers and run a dry-run (`--check`) of the main playbook:
 
 ```bash

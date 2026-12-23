@@ -1,35 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export DEBIAN_FRONTEND=noninteractive
+cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$PATH"
 
-echo "==> Updating and installing system packages (pipx, age, curl)..."
-sudo apt-get update -qq
-sudo apt-get install -y -qq pipx age curl
-pipx ensurepath > /dev/null
-echo -e "==> System packages installed successfully\n"
-
-echo "==> Installing SOPS..."
-if ! command -v sops &> /dev/null; then
-  ARCH=$(dpkg --print-architecture)
-  SOPS_VERSION=$(curl -fsSL https://api.github.com/repos/getsops/sops/releases/latest | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
-  curl -fsSL -o /tmp/sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.${ARCH}"
-  chmod +x /tmp/sops
-  mkdir -p "$HOME/.local/bin"
-  mv /tmp/sops "$HOME/.local/bin/sops"
+if ! command -v age >/dev/null || ! command -v curl >/dev/null ||
+   ! command -v git >/dev/null || ! command -v pipx >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq pipx age curl git
 fi
-echo -e "==> SOPS $(sops --version | awk '{print $2}') ready\n"
 
-echo "==> Installing ansible-core and Proxmox dependencies..."
-pipx install --quiet --force ansible-core==2.22.0
-pipx inject --quiet ansible-core proxmoxer requests httpx lxml netaddr
-echo -e "==> ansible-core installed successfully\n"
+version=3.13.3
+if [[ $(sops --version --check-for-updates=false 2>/dev/null | awk 'NR == 1 {print $2}') != "$version" ]]; then
+  arch=$(dpkg --print-architecture)
+  case "$arch" in
+    amd64) sha=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b ;;
+    arm64) sha=53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77 ;;
+    *) echo "Unsupported SOPS architecture: $arch" >&2; exit 1 ;;
+  esac
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL -o "$tmp" "https://github.com/getsops/sops/releases/download/v$version/sops-v$version.linux.$arch"
+  echo "$sha  $tmp" | sha256sum --check
+  install -Dm755 "$tmp" "$HOME/.local/bin/sops"
+fi
 
-echo "==> Installing Ansible collections..."
-cd "$(dirname "$0")/../ansible"
-ansible-galaxy collection install -r requirements.yml > /dev/null
-echo -e "==> Collections installed successfully\n"
-
-echo "==> Running site.yml playbook..."
-ansible-playbook playbooks/site.yml
-echo -e "==> Playbook completed successfully\n"
+./scripts/sync-controller.sh
+echo 'Controller ready. Run: export PATH="$HOME/.local/bin:$PATH"; source .venv/bin/activate'
