@@ -1,0 +1,9 @@
+[Unit]
+Description=Prepare encrypted %i application recovery export
+RequiresMountsFor=/mnt/SSD1/backups
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/prepare-apps %i
+TimeoutStartSec=50min
+UMask=0077

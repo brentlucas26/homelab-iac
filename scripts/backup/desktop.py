@@ -8,7 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
-import time
+import tempfile
 
 from export import ROOT, SSH
 from source import fresh
@@ -64,9 +64,22 @@ def pull():
                     "playbooks/backup-network.yml"], cwd=PROJECT / "ansible", check=True)
     for name in ("host", "opnsense"):
         fresh(exports / (name + ".age"), 1)
+    enabled = CONF / "apps"
+    if enabled.exists():
+        for app in enabled.read_text().split():
+            if app not in {"vault", "identity", "crafty", "amp"}:
+                raise ValueError("unknown app")
+            with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+                path = Path(tmp) / "export"
+                with path.open("wb") as stream:
+                    subprocess.run(SSH + [app], stdout=stream, check=True)
+                with path.open("rb") as stream:
+                    if not stream.readline(32).startswith(b"age-encryption.org/v1"):
+                        raise ValueError("bad age header")
+                path.replace(exports / (app + ".age"))
     used = int(subprocess.check_output(["du", "-sb", REPO]).split()[0])
     room(used, shutil.disk_usage(REPO).free,
-         sum(row[2] for row in pending) + 1_000_000_000)
+         sum(row[2] for row in pending) + sum(p.stat().st_size for p in exports.glob("*.age")) + 1_000_000_000)
     run("backup", "--tag", "infra", str(exports))
     for key, name, _ in pending:
         run("backup", "--tag", "ct-" + key, "--stdin-filename", name,
