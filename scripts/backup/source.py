@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """PVE forced command. Install root-owned outside any guest mount."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -16,7 +17,34 @@ def fresh(path, hours):
     return path
 
 
+def completed(base):
+    guests = {p.stem for p in Path("/etc/pve/lxc").glob("*.conf")} - {"125", "126"}
+    if list(Path("/etc/pve/qemu-server").glob("*.conf")):
+        raise ValueError("review VM coverage")
+    for guest in sorted(guests):
+        archive = max((base / "dump").glob(f"vzdump-lxc-{guest}-*.tar.zst"))
+        log = archive.with_suffix("").with_suffix(".log")
+        if f"Finished Backup of VM {guest} " not in log.read_text():
+            raise ValueError("incomplete archive")
+        yield fresh(archive, 8 * 24 if guest == "100" else 36)
+
+
 def serve(request, base=BASE):
+    if request not in {"list", "host"} and not request.startswith("get "):
+        raise ValueError("unsupported request")
+    if base.stat().st_uid != 0 or base.stat().st_mode & 0o077:
+        raise ValueError("restrict backup parent to root first")
+    if request == "list":
+        print(json.dumps([(p.name, p.stat().st_size) for p in completed(base)]))
+        return
+    if request.startswith("get "):
+        archive = next(p for p in completed(base) if request == "get " + p.name)
+        with archive.open("rb") as stream:
+            size = os.fstat(stream.fileno()).st_size
+            shutil.copyfileobj(stream, sys.stdout.buffer)
+            if stream.tell() != size:
+                raise ValueError("archive changed")
+        return
     if request == "host":
         latest = max((base / "host").glob("pve-host-homelab-*.tar.gz"))
         with fresh(latest, 36).open("rb") as stream:
