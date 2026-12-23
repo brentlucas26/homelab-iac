@@ -12,13 +12,6 @@ repos:
     hooks:
       - id: gitleaks
 
-  - repo: https://github.com/adrienverge/yamllint
-    rev: v1.35.1
-    hooks:
-      - id: yamllint
-        args: [-c, .yamllint.yml]
-        exclude: ^secrets/.*\.sops\.ya?ml$
-
   - repo: https://github.com/antonbabenko/pre-commit-terraform
     rev: v1.97.4
     hooks:
@@ -29,8 +22,14 @@ repos:
 
   - repo: local
     hooks:
+      - id: yamllint
+        name: yamllint
+        entry: .venv/bin/yamllint -c .yamllint.yml
+        language: system
+        types: [yaml]
+        exclude: ^secrets/.*\.sops\.ya?ml$
       - id: ansible-lint
         name: ansible-lint
-        entry: env ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint
+        entry: bash -c 'export PATH="$PWD/.venv/bin:$PATH"; ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint "$@"' --
         language: system
         files: ^ansible/.*\.(yml|yaml)$

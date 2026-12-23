@@ -1,9 +1,9 @@
 ---
 collections:
   - name: community.proxmox
-    version: ">=0.1.0"
+    version: "2.1.0"
   - name: community.sops
-    version: ">=1.6.0"
+    version: "2.5.2"
   - name: https://github.com/O-X-L/ansible-opnsense.git
     type: git
     version: db384316e4225c68e294688fae01fa69f7452d5d
@@ -11,3 +11,5 @@ collections:
     version: "6.1.1"
   - name: community.general
     version: "14.0.1"
+  - name: community.library_inventory_filtering_v1
+    version: "1.1.5"

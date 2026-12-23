@@ -1,0 +1,20 @@
+[project]
+name = "homelab-iac"
+version = "0.1.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "ansible-core==2.22.0",
+    "httpx[http2]",
+    "lxml",
+    "netaddr",
+    "proxmoxer",
+    "requests",
+]
+
+[dependency-groups]
+dev = [
+    "ansible-lint",
+    "pre-commit",
+    "pyyaml",
+    "yamllint",
+]
