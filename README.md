@@ -8,6 +8,10 @@ I use **Ansible** to manage my OPNsense firewall and Proxmox VE homelab, with **
 
 Ansible manages the network on a dedicated HP t740. A repeat deployment reported `changed=0` on both the API and SSH targets. Live tests confirmed that IoT clients could reach the internet while management services stayed isolated.
 
+**Phase 1.5 in progress** · [Backup coverage](docs/backup-inventory.md) · [Same-machine rebuild plan](docs/runbooks/disaster-recovery.md)
+
+The Proxmox rebuild will reuse the existing hardware. Independent backups and timed restore drills are prerequisites for reinstalling the host.
+
 ---
 
 ## Architecture Overview
@@ -29,7 +33,7 @@ homelab-iac/
 ├── uv.lock                     # Resolved Python packages and hashes
 ├── docs/
 │   ├── adr/
-│   │   └── ...                 # Architecture decisions (001–007)
+│   │   └── ...                 # Architecture decisions (001–008)
 │   ├── runbooks/
 │   ├── inventory.md
 │   └── network.md              # VLANs, VMID-to-IP formula, VPN policy, and DNS conventions
