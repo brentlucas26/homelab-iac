@@ -1,0 +1,26 @@
+---
+- name: Export the t740 configuration to an encrypted controller file
+  hosts: opnsense_ssh
+  gather_facts: false
+  tasks:
+    - name: Read the firewall configuration without local plaintext staging
+      become: true
+      ansible.builtin.slurp:
+        src: /conf/config.xml
+      register: backup_config
+      no_log: true
+      when: not ansible_check_mode
+
+    - name: Validate and encrypt the export on the controller
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/../../scripts/backup/export.py"
+          - opnsense
+        stdin: "{{ backup_config.content }}"
+        stdin_add_newline: false
+      no_log: true
+      changed_when: true
+      when: not ansible_check_mode
