@@ -17,9 +17,9 @@ def fresh(path, hours):
     return path
 
 
-def completed(base):
-    guests = {p.stem for p in Path("/etc/pve/lxc").glob("*.conf")} - {"125", "126"}
-    if list(Path("/etc/pve/qemu-server").glob("*.conf")):
+def completed(base, config=Path("/etc/pve")):
+    guests = {p.stem for p in (config / "lxc").glob("*.conf")} - {"125", "126"}
+    if list((config / "qemu-server").glob("*.conf")):
         raise ValueError("review VM coverage")
     for guest in sorted(guests):
         archive = max((base / "dump").glob(f"vzdump-lxc-{guest}-*.tar.zst"))

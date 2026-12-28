@@ -126,3 +126,11 @@ bulk media work. Measure compressed archive churn before relying on deltas.
    logins, game saves and media paths. Resume jobs, verify the next backup
    and test retrieval. Record actual outage and recovery points. Keep the
    pre-rebuild copies until recovery is accepted.
+
+## Implementation and test sequence
+
+1. [Isolate archives and seal infrastructure exports](backup-exports.md)
+2. [Prepare desktop recovery storage](desktop-backup.md)
+3. [Enable selected application exports](application-backups.md)
+4. [Choose and enroll an optional off-site destination](offsite-backup.md)
+5. [Verify restores and record downtime](restore-testing.md)

@@ -5,9 +5,9 @@ checkout, activate .venv and keep recovery material outside this repository.
 
 1. On the PVE console verify the SSD1 mount and record existing permissions.
    Remove access to the backups subtree from all guest mounts. Prefer narrow
-   bind mounts for just the required media directories. As an interim measure
-   after checking for non-root consumers, restrict the root-owned backups
-   parent to 0700. Repeat the [eight access checks](disaster-recovery.md)
+   bind mounts for just the required media directories. After checking for non-root consumers, restrict the
+   root-owned backups parent to 0700. The pull helper requires this even
+   with narrow mounts. Repeat the [eight access checks](disaster-recovery.md)
    and test the next scheduled backup. Revert a broken mount from the saved
    guest config while keeping archives private. Do not export until isolated.
 2. Install scripts/backup/source.py on PVE as /usr/local/sbin/homelab-source
