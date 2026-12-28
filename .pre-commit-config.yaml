@@ -30,6 +30,6 @@ repos:
         exclude: ^secrets/.*\.sops\.ya?ml$
       - id: ansible-lint
         name: ansible-lint
-        entry: bash -c 'export PATH="$PWD/.venv/bin:$PATH"; ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint "$@"' --
+        entry: bash -c 'export PATH="$PWD/.venv/bin:$PATH"; ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint --offline "$@"' --
         language: system
         files: ^ansible/.*\.(yml|yaml)$

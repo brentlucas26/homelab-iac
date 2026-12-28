@@ -31,6 +31,9 @@ jobs:
       - name: Set up TFLint
         uses: terraform-linters/setup-tflint@v4
 
+      - name: Test collection installer
+        run: python scripts/test_install_collections.py -v
+
       - name: Run OPNsense regression tests
         run: python3 ansible/tests/test_opnsense.py -v
 
