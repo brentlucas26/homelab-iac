@@ -77,6 +77,8 @@ source .venv/bin/activate
 
 The controller uses Python 3.14.4 and ansible-core 2.22.0. Both local setup and CI run `./scripts/sync-controller.sh` to install [locked Python packages](uv.lock) and [pinned Galaxy collections](ansible/requirements.yml) under `.venv/`. Run it again after pulling dependency changes. Run Ansible from `ansible/` so it reads the project configuration.
 
+If Galaxy returns HTTP 502, 503 or 504, setup retries once after five seconds. A second outage triggers installation from pinned upstream GitHub commits. Other errors stop setup. When changing a Galaxy release, also update the matching release commit in [the installer](scripts/install_collections.py) and run `python scripts/test_install_collections.py`.
+
 To update Python dependencies, edit [pyproject.toml](pyproject.toml), run `uv lock` and review the lockfile diff. For collections, edit the exact versions or Git commit in `ansible/requirements.yml`. Then run these checks from the repository root.
 
 ```bash
