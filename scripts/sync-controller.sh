@@ -14,4 +14,4 @@ fi
 
 uv sync --locked
 cd ansible
-../.venv/bin/ansible-galaxy collection install --force -r requirements.yml -p ../.venv/collections
+../.venv/bin/python ../scripts/install_collections.py
