@@ -30,10 +30,14 @@ def completed(base):
 
 
 def serve(request, base=BASE):
-    if request not in {"list", "host"} and not request.startswith("get "):
+    if request not in {"list", "host", "vault", "identity", "crafty", "amp"} and not request.startswith("get "):
         raise ValueError("unsupported request")
     if base.stat().st_uid != 0 or base.stat().st_mode & 0o077:
         raise ValueError("restrict backup parent to root first")
+    if request in {"vault", "identity", "crafty", "amp"}:
+        with fresh(base / "apps" / (request + ".age"), 8).open("rb") as stream:
+            shutil.copyfileobj(stream, sys.stdout.buffer)
+        return
     if request == "list":
         print(json.dumps([(p.name, p.stat().st_size) for p in completed(base)]))
         return
